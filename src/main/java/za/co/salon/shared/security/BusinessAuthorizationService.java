@@ -7,6 +7,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import za.co.salon.business.entity.BusinessMember;
 import za.co.salon.business.repository.BusinessMemberRepository;
+import za.co.salon.catalogue.repository.EmployeeRepository;
 
 import java.util.Arrays;
 import java.util.List;
@@ -21,11 +22,14 @@ import java.util.List;
 public class BusinessAuthorizationService {
 
     private final BusinessMemberRepository memberRepository;
+    private final EmployeeRepository employeeRepository;
     private final BusinessContext businessContext;
 
     public BusinessAuthorizationService(BusinessMemberRepository memberRepository,
+                                        EmployeeRepository employeeRepository,
                                         BusinessContext businessContext) {
         this.memberRepository = memberRepository;
+        this.employeeRepository = employeeRepository;
         this.businessContext = businessContext;
     }
 
@@ -140,6 +144,12 @@ public class BusinessAuthorizationService {
         businessContext.setBusinessId(selected.getBusinessId());
         businessContext.setRole(selected.getRole().name());
         businessContext.setMembershipStatus(selected.getStatus().name());
+        // The linked employee record (if any) is what isSelfOrManager compares
+        // against - a membership says what you may do, the employee link says
+        // WHO you are on the floor. Members without a record (owner-only users,
+        // accountants) simply have no employee identity.
+        employeeRepository.findByUserIdAndBusinessId(userId, selected.getBusinessId())
+                .ifPresent(employee -> businessContext.setEmployeeId(employee.getId()));
         businessContext.setResolved(true);
     }
 

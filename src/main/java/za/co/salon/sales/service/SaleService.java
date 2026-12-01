@@ -36,6 +36,7 @@ import za.co.salon.finance.repository.JournalEntryRepository;
 import za.co.salon.finance.posting.JournalPostingService;
 import za.co.salon.finance.posting.LineSpec;
 import za.co.salon.inventory.service.InventoryService;
+import za.co.salon.employee.service.CommissionLifecycleService;
 import za.co.salon.sales.spi.CommissionService;
 import za.co.salon.sales.dto.RefundRequest;
 import za.co.salon.sales.dto.RefundResponse;
@@ -68,6 +69,7 @@ public class SaleService {
     private final JournalPostingService postingService;
     private final InventoryService inventoryService;
     private final CommissionService commissionService;
+    private final CommissionLifecycleService commissionLifecycleService;
     private final RefundRepository refundRepository;
     private final JournalEntryRepository journalEntryRepository;
     private final JournalEntryLineRepository journalEntryLineRepository;
@@ -86,6 +88,7 @@ public class SaleService {
                        JournalPostingService postingService,
                        InventoryService inventoryService,
                        CommissionService commissionService,
+                       CommissionLifecycleService commissionLifecycleService,
                        RefundRepository refundRepository,
                        JournalEntryRepository journalEntryRepository,
                        JournalEntryLineRepository journalEntryLineRepository,
@@ -103,6 +106,7 @@ public class SaleService {
         this.postingService = postingService;
         this.inventoryService = inventoryService;
         this.commissionService = commissionService;
+        this.commissionLifecycleService = commissionLifecycleService;
         this.refundRepository = refundRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.journalEntryLineRepository = journalEntryLineRepository;
@@ -357,6 +361,15 @@ public class SaleService {
                 java.time.ZoneId.of(businessRepository.findById(sale.getBusinessId()).orElseThrow().getTimezone()));
 
         if (cumulative.compareTo(sale.getTotalAmount()) == 0) {
+            // Commissions reverse on full refunds only - partial refunds are not
+            // item-allocated, so proportional reversal would be invention (phase 7
+            // documented policy). A PAID commission aborts the whole refund here,
+            // before the reversal entries below are written.
+            List<Long> saleItemIds = new ArrayList<>();
+            for (SaleItem item : saleItemRepository.findAllBySaleId(saleId)) {
+                saleItemIds.add(item.getId());
+            }
+            commissionLifecycleService.reverseForRefund(sale.getBusinessId(), saleItemIds);
             postingService.reverse(recognition.getId(), refundDate, "Full refund of sale " + sale.getSaleNumber());
             sale.setStatus(Sale.Status.REFUNDED);
         } else {

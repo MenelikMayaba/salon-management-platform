@@ -82,13 +82,13 @@ public class TestApiHelper {
      * throwaway business created for that user. Uses only public API.
      */
     public long userIdOf(String accessToken) throws Exception {
-        createBusiness(accessToken, "IdProbe " + System.nanoTime());
-        MvcResult result = mockMvc.perform(get("/api/v1/businesses/current/members")
-                        .header("Authorization", "Bearer " + accessToken))
-                .andReturn();
-        JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-        JsonNode members = json.isArray() ? json : json.get("content");
-        return members.get(0).get("userId").asLong();
+        // The JWT subject IS the user id - decode the payload segment. The old
+        // probe-business approach polluted the user's memberships and broke
+        // single-membership context resolution in any test that used it.
+        String payload = accessToken.split("[.]")[1];
+        byte[] decoded = java.util.Base64.getUrlDecoder().decode(payload);
+        JsonNode json = objectMapper.readTree(decoded);
+        return json.get("sub").asLong();
     }
 
     /**
