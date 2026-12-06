@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -30,6 +31,11 @@ import java.time.LocalDate;
 @Table(name = "journal_entries", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"business_id", "entry_number"}),
         @UniqueConstraint(columnNames = {"business_id", "source_type", "source_id"})
+}, indexes = {
+        // Reporting aggregation filters on both of these (blueprint 3 index pass lands
+        // formally in phase 9, but the phase-8 doc pulls these two forward).
+        @Index(name = "idx_journal_entries_biz_posting_date", columnList = "business_id, posting_date"),
+        @Index(name = "idx_journal_entries_biz_status", columnList = "business_id, status")
 })
 public class JournalEntry implements BusinessScoped {
 

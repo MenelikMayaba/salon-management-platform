@@ -9,6 +9,9 @@ import org.springframework.web.bind.annotation.RestController;
 import za.co.salon.reporting.dto.BalanceSheetResponse;
 import za.co.salon.reporting.dto.CashFlowResponse;
 import za.co.salon.reporting.dto.ProfitLossResponse;
+import za.co.salon.reporting.dto.SalesReportResponse;
+import za.co.salon.reporting.dto.CommissionReportResponse;
+import za.co.salon.reporting.dto.InventoryValuationResponse;
 import za.co.salon.reporting.service.ReportService;
 
 import java.time.LocalDate;
@@ -48,5 +51,29 @@ public class ReportController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return reportService.cashFlow(from, to);
+    }
+
+    // Operational report - any member may read it, per the phase-8 gate table.
+    @GetMapping("/sales")
+    @PreAuthorize("@authz.requireMembership()")
+    public SalesReportResponse sales(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return reportService.salesReport(from, to);
+    }
+
+    @GetMapping("/commissions")
+    @PreAuthorize("@authz.hasRole('OWNER','MANAGER','ACCOUNTANT')")
+    public CommissionReportResponse commissions(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return reportService.commissionReport(from, to);
+    }
+
+    // Operational valuation - any member may read it, per the phase-8 gate table.
+    @GetMapping("/inventory")
+    @PreAuthorize("@authz.requireMembership()")
+    public InventoryValuationResponse inventory() {
+        return reportService.inventoryValuation();
     }
 }

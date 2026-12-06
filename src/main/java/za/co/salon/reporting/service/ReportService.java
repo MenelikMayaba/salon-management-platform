@@ -8,6 +8,20 @@ import za.co.salon.finance.repository.JournalEntryLineRepository;
 import za.co.salon.reporting.dto.BalanceSheetResponse;
 import za.co.salon.reporting.dto.CashFlowResponse;
 import za.co.salon.reporting.dto.ProfitLossResponse;
+import za.co.salon.reporting.dto.SalesReportResponse;
+import za.co.salon.reporting.dto.CommissionReportResponse;
+import za.co.salon.reporting.dto.InventoryValuationResponse;
+import za.co.salon.employee.entity.Commission;
+import za.co.salon.employee.repository.CommissionRepository;
+import za.co.salon.inventory.entity.ProductStockBalance;
+import za.co.salon.inventory.repository.ProductStockBalanceRepository;
+import za.co.salon.sales.entity.SaleItem;
+import za.co.salon.sales.repository.SaleItemRepository;
+import za.co.salon.sales.repository.SaleRepository;
+import za.co.salon.business.entity.Business;
+import za.co.salon.business.repository.BusinessRepository;
+
+import java.time.ZoneId;
 import za.co.salon.reporting.dto.ReportAccountLine;
 import za.co.salon.shared.security.BusinessContext;
 
@@ -31,10 +45,23 @@ public class ReportService {
 
     private final JournalEntryLineRepository lineRepository;
     private final BusinessContext businessContext;
+    private final SaleRepository saleRepository;
+    private final SaleItemRepository saleItemRepository;
+    private final BusinessRepository businessRepository;
+    private final CommissionRepository commissionRepository;
+    private final ProductStockBalanceRepository balanceRepository;
 
-    public ReportService(JournalEntryLineRepository lineRepository, BusinessContext businessContext) {
+    public ReportService(JournalEntryLineRepository lineRepository, BusinessContext businessContext,
+                         SaleRepository saleRepository, SaleItemRepository saleItemRepository,
+                         BusinessRepository businessRepository, CommissionRepository commissionRepository,
+                         ProductStockBalanceRepository balanceRepository) {
         this.lineRepository = lineRepository;
         this.businessContext = businessContext;
+        this.saleRepository = saleRepository;
+        this.saleItemRepository = saleItemRepository;
+        this.businessRepository = businessRepository;
+        this.commissionRepository = commissionRepository;
+        this.balanceRepository = balanceRepository;
     }
 
     /**
@@ -168,6 +195,149 @@ public class ReportService {
         response.setTotalInflow(totalIn);
         response.setTotalOutflow(totalOut);
         response.setNetCashMovement(totalIn.subtract(totalOut));
+        return response;
+    }
+
+
+    /**
+     * Operational sales report over completed sales, with the ledger cross-check:
+     * net revenue per operational tables must tie to ledger revenue accounts.
+     * The date range is interpreted as whole days in the business timezone.
+     */
+    @Transactional(readOnly = true)
+    public SalesReportResponse salesReport(LocalDate from, LocalDate to) {
+        Long businessId = businessContext.getBusinessId();
+        Business business = businessRepository.findById(businessId).orElseThrow();
+        ZoneId zone = ZoneId.of(business.getTimezone());
+        java.time.Instant fromTs = from.atStartOfDay(zone).toInstant();
+        java.time.Instant toTs = to.plusDays(1).atStartOfDay(zone).toInstant();
+
+        SalesReportResponse response = new SalesReportResponse();
+        response.setFrom(from);
+        response.setTo(to);
+        response.setGeneratedAt(Instant.now());
+
+        List<Object[]> heads = saleRepository.aggregateCompletedSales(businessId, fromTs, toTs);
+        for (Object[] head : heads) {
+            response.setSaleCount(head[0] == null ? 0 : ((Number) head[0]).longValue());
+            response.setGrossTotal(head[1] == null ? BigDecimal.ZERO : (BigDecimal) head[1]);
+            response.setDiscountTotal(head[2] == null ? BigDecimal.ZERO : (BigDecimal) head[2]);
+            response.setTaxTotal(head[3] == null ? BigDecimal.ZERO : (BigDecimal) head[3]);
+        }
+
+        BigDecimal serviceNet = BigDecimal.ZERO;
+        BigDecimal productNet = BigDecimal.ZERO;
+        for (Object[] row : saleItemRepository.netByItemType(businessId, fromTs, toTs)) {
+            BigDecimal net = row[1] == null ? BigDecimal.ZERO : (BigDecimal) row[1];
+            if (row[0] == SaleItem.ItemType.SERVICE) {
+                serviceNet = serviceNet.add(net);
+            } else if (row[0] == SaleItem.ItemType.PRODUCT) {
+                productNet = productNet.add(net);
+            }
+        }
+        response.setServiceNet(serviceNet);
+        response.setProductNet(productNet);
+
+        BigDecimal ledgerRevenue = BigDecimal.ZERO;
+        List<Object[]> ledgerRows = lineRepository.sumByAccountInRange(
+                businessId,
+                Arrays.asList(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+                from, to);
+        for (Object[] row : ledgerRows) {
+            if (row[2] == Account.AccountType.REVENUE) {
+                ledgerRevenue = ledgerRevenue.add(toLine(row).getAmount());
+            }
+        }
+        response.setLedgerRevenue(ledgerRevenue);
+        response.setRevenueMatchesLedger(
+                serviceNet.add(productNet).compareTo(ledgerRevenue) == 0);
+        return response;
+    }
+
+
+    /**
+     * Commission report: per-employee totals bucketed by lifecycle status over the
+     * accrual range. REVERSED commissions are excluded - they no longer represent
+     * obligations or earnings in any bucket.
+     */
+    @Transactional(readOnly = true)
+    public CommissionReportResponse commissionReport(LocalDate from, LocalDate to) {
+        Long businessId = businessContext.getBusinessId();
+        Business business = businessRepository.findById(businessId).orElseThrow();
+        ZoneId zone = ZoneId.of(business.getTimezone());
+        java.time.Instant fromTs = from.atStartOfDay(zone).toInstant();
+        java.time.Instant toTs = to.plusDays(1).atStartOfDay(zone).toInstant();
+
+        CommissionReportResponse response = new CommissionReportResponse();
+        response.setFrom(from);
+        response.setTo(to);
+        response.setGeneratedAt(Instant.now());
+
+        java.util.Map<Long, CommissionReportResponse.EmployeeCommissionLine> byEmployee = new java.util.HashMap<>();
+        for (Object[] row : commissionRepository.sumByEmployeeAndStatus(businessId, fromTs, toTs)) {
+            Long employeeId = (Long) row[0];
+            Commission.Status status = (Commission.Status) row[1];
+            BigDecimal amount = row[2] == null ? BigDecimal.ZERO : (BigDecimal) row[2];
+            CommissionReportResponse.EmployeeCommissionLine line = byEmployee.get(employeeId);
+            if (line == null) {
+                line = new CommissionReportResponse.EmployeeCommissionLine();
+                line.setEmployeeId(employeeId);
+                byEmployee.put(employeeId, line);
+            }
+            if (status == Commission.Status.PENDING) {
+                line.setPendingTotal(line.getPendingTotal().add(amount));
+            } else if (status == Commission.Status.APPROVED) {
+                line.setApprovedTotal(line.getApprovedTotal().add(amount));
+            } else if (status == Commission.Status.PAID) {
+                line.setPaidTotal(line.getPaidTotal().add(amount));
+            }
+        }
+        java.util.List<Long> sortedIds = new java.util.ArrayList<>(byEmployee.keySet());
+        java.util.Collections.sort(sortedIds);
+        for (Long id : sortedIds) {
+            response.getLines().add(byEmployee.get(id));
+        }
+        return response;
+    }
+
+    /**
+     * Inventory valuation: per-product on-hand times weighted-average cost,
+     * cross-checked against the cumulative 1200 ledger balance. Variance is exposed
+     * honestly: zero means every unit entered and left through a ledger-posting
+     * workflow; nonzero means stock moved outside one (a bug or direct seeding).
+     */
+    @Transactional(readOnly = true)
+    public InventoryValuationResponse inventoryValuation() {
+        Long businessId = businessContext.getBusinessId();
+
+        InventoryValuationResponse response = new InventoryValuationResponse();
+        response.setGeneratedAt(Instant.now());
+
+        BigDecimal totalValue = BigDecimal.ZERO;
+        for (ProductStockBalance balance : balanceRepository.findAllByBusinessId(businessId)) {
+            InventoryValuationResponse.ProductValuationLine line = new InventoryValuationResponse.ProductValuationLine();
+            line.setProductId(balance.getProductId());
+            line.setQuantityOnHand(balance.getQuantityOnHand());
+            line.setAverageUnitCost(balance.getAverageUnitCost());
+            BigDecimal value = balance.getQuantityOnHand().multiply(balance.getAverageUnitCost());
+            line.setValue(value);
+            response.getLines().add(line);
+            totalValue = totalValue.add(value);
+        }
+        response.setTotalValue(totalValue);
+
+        BigDecimal ledgerBalance = BigDecimal.ZERO;
+        List<Object[]> rows = lineRepository.sumByAccountInRange(
+                businessId,
+                Arrays.asList(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+                LEDGER_START, LocalDate.now().plusDays(1));
+        for (Object[] row : rows) {
+            if ("1200".equals(row[0])) {
+                ledgerBalance = toLine(row).getAmount();
+            }
+        }
+        response.setLedgerInventoryBalance(ledgerBalance);
+        response.setVariance(totalValue.subtract(ledgerBalance));
         return response;
     }
 
