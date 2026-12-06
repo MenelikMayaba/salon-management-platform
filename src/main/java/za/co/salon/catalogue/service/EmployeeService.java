@@ -1,5 +1,7 @@
 package za.co.salon.catalogue.service;
 
+import za.co.salon.audit.AuditService;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -35,17 +37,20 @@ public class EmployeeService {
     private final BusinessMemberRepository memberRepository;
     private final BusinessAuthorizationService authz;
     private final BusinessContext businessContext;
+    private final AuditService auditService;
 
     public EmployeeService(EmployeeRepository employeeRepository,
                            CommissionRuleRepository commissionRuleRepository,
                            BusinessMemberRepository memberRepository,
                            BusinessAuthorizationService authz,
-                           BusinessContext businessContext) {
+                           BusinessContext businessContext,
+                           AuditService auditService) {
         this.employeeRepository = employeeRepository;
         this.commissionRuleRepository = commissionRuleRepository;
         this.memberRepository = memberRepository;
         this.authz = authz;
         this.businessContext = businessContext;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -53,7 +58,10 @@ public class EmployeeService {
         Employee employee = new Employee();
         employee.setBusinessId(businessContext.getBusinessId());
         applyRequest(employee, request);
-        return toResponse(employeeRepository.save(employee));
+        Employee saved = employeeRepository.save(employee);
+        auditService.log(businessContext.getBusinessId(), "EMPLOYEE_CREATED", "Employee", saved.getId(),
+                null, auditValuesOf(saved));
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -65,8 +73,12 @@ public class EmployeeService {
     @Transactional
     public EmployeeResponse update(Long id, EmployeeRequest request) {
         Employee employee = loadOwnedEmployee(id);
+        java.util.Map<String, Object> before = auditValuesOf(employee);
         applyRequest(employee, request);
-        return toResponse(employeeRepository.save(employee));
+        Employee saved = employeeRepository.save(employee);
+        auditService.log(businessContext.getBusinessId(), "EMPLOYEE_UPDATED", "Employee", saved.getId(),
+                before, auditValuesOf(saved));
+        return toResponse(saved);
     }
 
     @Transactional
@@ -80,7 +92,26 @@ public class EmployeeService {
         rule.setEffectiveFrom(request.getEffectiveFrom());
         rule.setEffectiveTo(request.getEffectiveTo());
         rule.setActive(request.isActive());
-        return toResponse(commissionRuleRepository.save(rule));
+        CommissionRule saved = commissionRuleRepository.save(rule);
+        java.util.Map<String, Object> values = new java.util.HashMap<>();
+        values.put("employeeId", saved.getEmployeeId());
+        values.put("percentageRate", String.valueOf(saved.getPercentageRate()));
+        values.put("effectiveFrom", String.valueOf(saved.getEffectiveFrom()));
+        values.put("active", saved.isActive());
+        auditService.log(businessContext.getBusinessId(), "COMMISSION_RULE_CREATED", "CommissionRule",
+                saved.getId(), null, values);
+        return toResponse(saved);
+    }
+
+    private java.util.Map<String, Object> auditValuesOf(Employee employee) {
+        java.util.Map<String, Object> values = new java.util.HashMap<>();
+        values.put("firstName", employee.getFirstName());
+        values.put("lastName", employee.getLastName());
+        values.put("employmentStatus", String.valueOf(employee.getEmploymentStatus()));
+        if (employee.getUserId() != null) {
+            values.put("userId", employee.getUserId());
+        }
+        return values;
     }
 
     private void applyRequest(Employee employee, EmployeeRequest request) {

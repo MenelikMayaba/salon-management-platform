@@ -1,5 +1,7 @@
 package za.co.salon.shared.security;
 
+import org.slf4j.MDC;
+
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -142,6 +144,7 @@ public class BusinessAuthorizationService {
 
         businessContext.setUserId(userId);
         businessContext.setBusinessId(selected.getBusinessId());
+        MDC.put("businessId", String.valueOf(selected.getBusinessId()));
         businessContext.setRole(selected.getRole().name());
         businessContext.setMembershipStatus(selected.getStatus().name());
         // The linked employee record (if any) is what isSelfOrManager compares
