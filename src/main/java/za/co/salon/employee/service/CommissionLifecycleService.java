@@ -31,6 +31,7 @@ import java.util.List;
 public class CommissionLifecycleService {
 
     private final CommissionRepository commissionRepository;
+    private final za.co.salon.audit.AuditService auditService;
     private final JournalPostingService postingService;
     private final JournalEntryRepository journalEntryRepository;
     private final BusinessAuthorizationService authz;
@@ -40,8 +41,10 @@ public class CommissionLifecycleService {
                                       JournalPostingService postingService,
                                       JournalEntryRepository journalEntryRepository,
                                       BusinessAuthorizationService authz,
-                                      BusinessContext businessContext) {
+                                      BusinessContext businessContext,
+                                     za.co.salon.audit.AuditService auditService) {
         this.commissionRepository = commissionRepository;
+        this.auditService = auditService;
         this.postingService = postingService;
         this.journalEntryRepository = journalEntryRepository;
         this.authz = authz;
@@ -62,7 +65,11 @@ public class CommissionLifecycleService {
                 "Commission " + commission.getId() + " approved", lines, SecurityUtils.currentUserId());
 
         commission.setStatus(Commission.Status.APPROVED);
-        return commissionRepository.save(commission);
+        Commission saved = commissionRepository.save(commission);
+        auditService.log(commission.getBusinessId(), "COMMISSION_APPROVED", "COMMISSION", commission.getId(), null,
+                java.util.Map.of("amount", commission.getCommissionAmount().toPlainString(),
+                        "employeeId", String.valueOf(commission.getEmployeeId())));
+        return saved;
     }
 
     @Transactional
@@ -79,7 +86,11 @@ public class CommissionLifecycleService {
                 "Commission " + commission.getId() + " paid", lines, SecurityUtils.currentUserId());
 
         commission.setStatus(Commission.Status.PAID);
-        return commissionRepository.save(commission);
+        Commission saved = commissionRepository.save(commission);
+        auditService.log(commission.getBusinessId(), "COMMISSION_PAID", "COMMISSION", commission.getId(), null,
+                java.util.Map.of("amount", commission.getCommissionAmount().toPlainString(),
+                        "employeeId", String.valueOf(commission.getEmployeeId())));
+        return saved;
     }
 
     /**

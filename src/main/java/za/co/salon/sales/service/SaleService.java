@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import za.co.salon.catalogue.entity.Product;
+import za.co.salon.business.entity.Business;
 import za.co.salon.catalogue.entity.TaxCode;
 import za.co.salon.catalogue.repository.ProductRepository;
 import za.co.salon.catalogue.repository.ServiceRepository;
@@ -35,6 +36,9 @@ import za.co.salon.finance.repository.JournalEntryLineRepository;
 import za.co.salon.finance.repository.JournalEntryRepository;
 import za.co.salon.finance.posting.JournalPostingService;
 import za.co.salon.finance.posting.LineSpec;
+import za.co.salon.audit.AuditService;
+import za.co.salon.inventory.entity.InventoryMovement;
+import za.co.salon.inventory.repository.InventoryMovementRepository;
 import za.co.salon.inventory.service.InventoryService;
 import za.co.salon.employee.service.CommissionLifecycleService;
 import za.co.salon.sales.spi.CommissionService;
@@ -68,6 +72,8 @@ public class SaleService {
     private final SequenceNumberService sequenceNumberService;
     private final JournalPostingService postingService;
     private final InventoryService inventoryService;
+    private final InventoryMovementRepository inventoryMovementRepository;
+    private final AuditService auditService;
     private final CommissionService commissionService;
     private final CommissionLifecycleService commissionLifecycleService;
     private final RefundRepository refundRepository;
@@ -87,6 +93,8 @@ public class SaleService {
                        SequenceNumberService sequenceNumberService,
                        JournalPostingService postingService,
                        InventoryService inventoryService,
+                       InventoryMovementRepository inventoryMovementRepository,
+                       AuditService auditService,
                        CommissionService commissionService,
                        CommissionLifecycleService commissionLifecycleService,
                        RefundRepository refundRepository,
@@ -105,6 +113,8 @@ public class SaleService {
         this.sequenceNumberService = sequenceNumberService;
         this.postingService = postingService;
         this.inventoryService = inventoryService;
+        this.inventoryMovementRepository = inventoryMovementRepository;
+        this.auditService = auditService;
         this.commissionService = commissionService;
         this.commissionLifecycleService = commissionLifecycleService;
         this.refundRepository = refundRepository;
@@ -143,7 +153,7 @@ public class SaleService {
         sale.setSubtotal(scale(subtotal));
         sale.setDiscountAmount(scale(discountTotal));
         sale.setTaxAmount(scale(taxTotal));
-        sale.setTotalAmount(scale(subtotal.subtract(discountTotal).add(taxTotal)));
+        sale.setTotalAmount(scale(subtotal.subtract(discountTotal)));
         saleRepository.save(sale);
 
         for (SaleItem item : items) {
@@ -285,6 +295,11 @@ public class SaleService {
         java.time.Instant completionInstant = java.time.Instant.now();
         sale.setCompletedAt(completionInstant);
         saleRepository.save(sale);
+        java.util.Map<String, Object> completionValues = new java.util.HashMap<>();
+        completionValues.put("saleNumber", sale.getSaleNumber());
+        completionValues.put("totalAmount", sale.getTotalAmount().toPlainString());
+        completionValues.put("status", sale.getStatus().name());
+        auditService.log(sale.getBusinessId(), "SALE_COMPLETED", "SALE", sale.getId(), null, completionValues);
 
         java.util.Map<Long, BigDecimal> costByProduct = inventoryService.recordSaleMovements(
                 businessId, saleId, quantitiesByProduct, sale.getCreatedBy());
@@ -350,6 +365,7 @@ public class SaleService {
         refund.setSaleId(saleId);
         refund.setAmount(amount.setScale(4, RoundingMode.HALF_UP));
         refund.setReason(request.getReason());
+        refund.setPaymentMethod(request.getPaymentMethod());
         refund.setRefundedBy(SecurityUtils.currentUserId());
         refund.setRefundedAt(java.time.Instant.now());
         refundRepository.save(refund);
@@ -371,14 +387,78 @@ public class SaleService {
             }
             commissionLifecycleService.reverseForRefund(sale.getBusinessId(), saleItemIds);
             postingService.reverse(recognition.getId(), refundDate, "Full refund of sale " + sale.getSaleNumber());
+            if (request.isRestock()) {
+                restockProductItems(sale, refund, refundDate);
+            }
             sale.setStatus(Sale.Status.REFUNDED);
         } else {
             postPartialRefundContraEntry(sale, recognition, amount, refund.getId(), refundDate);
             sale.setStatus(Sale.Status.PARTIALLY_REFUNDED);
         }
+        postRefundOutflow(sale, refund, request.getPaymentMethod(), refundDate);
+        auditService.log(sale.getBusinessId(), "REFUND_ISSUED", "REFUND", refund.getId(), null,
+                java.util.Map.of("saleId", saleId, "amount", refund.getAmount().toPlainString(),
+                        "paymentMethod", refund.getPaymentMethod() == null ? "" : refund.getPaymentMethod()));
         saleRepository.save(sale);
         return new RefundResponse(refund.getId(), saleId, refund.getAmount(), refund.getReason(),
                 refund.getStatus().name(), sale.getStatus().name());
+    }
+
+    /**
+     * Refund money outflow (phase 9, section-12 decision): the half the ledger missed
+     * since phase 5. After the recognition reversal AR sits negative - we owe the
+     * customer - and this entry settles that debt in cash or from bank.
+     */
+    private void postRefundOutflow(Sale sale, Refund refund, String paymentMethod, java.time.LocalDate refundDate) {
+        Payment.Method method;
+        try {
+            method = Payment.Method.valueOf(paymentMethod);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Unknown refund payment method: " + paymentMethod);
+        }
+        String creditAccount = method == Payment.Method.CASH ? "1000" : "1010";
+        List<LineSpec> lines = new ArrayList<>();
+        lines.add(new LineSpec("1100", refund.getAmount(), BigDecimal.ZERO, "Refund settles receivable"));
+        lines.add(new LineSpec(creditAccount, BigDecimal.ZERO, refund.getAmount(), "Refund paid out"));
+        postingService.post(sale.getBusinessId(), "REFUND_PAYMENT", refund.getId(),
+                java.time.Instant.now(), "Refund " + refund.getId() + " of sale " + sale.getSaleNumber(),
+                lines, refund.getRefundedBy());
+    }
+
+    /**
+     * Restock on full refund (section-12 decision): each product item returns at the
+     * cost it originally left at - read from the SALE movement - with a COGS reversal
+     * for the total. Partial refunds never reach this method: they are not
+     * item-allocated, so picking which units come back would be invention.
+     */
+    private void restockProductItems(Sale sale, Refund refund, java.time.LocalDate refundDate) {
+        BigDecimal totalCost = BigDecimal.ZERO;
+        List<InventoryMovement> saleMovements = inventoryMovementRepository
+                .findAllByReferenceTypeAndReferenceId("SALE", sale.getId());
+        for (SaleItem item : saleItemRepository.findAllBySaleId(sale.getId())) {
+            if (item.getItemType() != SaleItem.ItemType.PRODUCT) {
+                continue;
+            }
+            BigDecimal unitCost = BigDecimal.ZERO;
+            for (InventoryMovement movement : saleMovements) {
+                if (movement.getProductId().equals(item.getProductId())) {
+                    unitCost = movement.getUnitCost();
+                }
+            }
+            inventoryService.recordCustomerReturn(sale.getBusinessId(), sale.getId(), item.getProductId(),
+                    item.getQuantity(), unitCost, refund.getRefundedBy());
+            totalCost = totalCost.add(item.getQuantity().multiply(unitCost));
+        }
+        if (totalCost.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        List<LineSpec> lines = new ArrayList<>();
+        lines.add(new LineSpec("1200", scale(totalCost), BigDecimal.ZERO, "Inventory restored"));
+        lines.add(new LineSpec("5000", BigDecimal.ZERO, scale(totalCost), "COGS reversed on return"));
+        postingService.post(sale.getBusinessId(), "REFUND_COGS_REVERSAL", refund.getId(),
+                java.time.Instant.now(), "COGS reversal for refund " + refund.getId(),
+                lines, refund.getRefundedBy());
     }
 
     /**
@@ -547,9 +627,9 @@ public class SaleService {
         }
 
         BigDecimal base = item.getQuantity().multiply(item.getUnitPrice()).subtract(item.getDiscountAmount());
-        BigDecimal taxAmount = computeTax(businessId, taxCodeId, base);
+        BigDecimal taxAmount = extractIncludedVat(businessId, taxCodeId, base);
         item.setTaxAmount(taxAmount);
-        item.setLineTotal(scale(base.add(taxAmount)));
+        item.setLineTotal(scale(base));
         return item;
     }
 
@@ -574,16 +654,31 @@ public class SaleService {
      * Tax-exclusive interpretation: tax = base x rate/100, snapshotted at draft.
      * Items without a tax code carry zero tax - not every salon is VAT-registered.
      */
-    private BigDecimal computeTax(Long businessId, Long taxCodeId, BigDecimal base) {
+    /**
+     * Section-12 decision (phase 9): catalogue prices are TAX-INCLUSIVE. The tax
+     * portion is EXTRACTED, never added: net = base / (1 + rate), tax = base - net.
+     * Extraction happens only for VAT-registered businesses - a non-registered salon
+     * cannot charge VAT, so coded items are simply untaxed revenue for them.
+     * NONE/EXEMPT-type codes never extract regardless of registration.
+     */
+    private BigDecimal extractIncludedVat(Long businessId, Long taxCodeId, BigDecimal base) {
         if (taxCodeId == null) {
+            return BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        }
+        Business business = businessRepository.findById(businessId).orElseThrow();
+        if (!business.isVatRegistered()) {
             return BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
         }
         TaxCode taxCode = taxCodeRepository.findByIdAndBusinessId(taxCodeId, businessId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                         "Tax code does not exist in this business"));
-        BigDecimal tax = base.multiply(taxCode.getRate())
-                .divide(new BigDecimal("100"), MONEY_SCALE, RoundingMode.HALF_UP);
-        return scale(tax);
+        if (taxCode.getTaxType() != TaxCode.TaxType.VAT) {
+            return BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        }
+        BigDecimal divisor = BigDecimal.ONE.add(
+                taxCode.getRate().divide(new BigDecimal("100"), 8, RoundingMode.HALF_UP));
+        BigDecimal net = base.divide(divisor, MONEY_SCALE, RoundingMode.HALF_UP);
+        return scale(base.subtract(net));
     }
 
     private SaleItem.ItemType parseItemType(String value) {

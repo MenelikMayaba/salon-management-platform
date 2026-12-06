@@ -49,7 +49,7 @@ class RefundIntegrationTest {
         MvcResult refunded = mockMvc.perform(post("/api/v1/sales/" + saleId + "/refunds")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amount\":250.0000,\"reason\":\"Customer unhappy\"}"))
+                        .content("{\"amount\":250.0000,\"reason\":\"Customer unhappy\",\"paymentMethod\":\"CASH\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         assertThat(refunded.getResponse().getContentAsString()).contains("COMPLETED");
@@ -85,7 +85,7 @@ class RefundIntegrationTest {
         MvcResult tooMuch = mockMvc.perform(post("/api/v1/sales/" + saleId + "/refunds")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amount\":150.0000,\"reason\":\"x\"}"))
+                        .content("{\"amount\":150.0000,\"reason\":\"x\",\"paymentMethod\":\"CASH\"}"))
                 .andReturn();
         assertThat(tooMuch.getResponse().getStatus()).isIn(400, 422);
     }

@@ -36,6 +36,7 @@ import java.util.List;
 public class ExpenseService {
 
     private final ExpenseRepository expenseRepository;
+    private final za.co.salon.audit.AuditService auditService;
     private final AccountRepository accountRepository;
     private final JournalEntryRepository journalEntryRepository;
     private final JournalPostingService postingService;
@@ -49,8 +50,10 @@ public class ExpenseService {
                           JournalPostingService postingService,
                           BusinessRepository businessRepository,
                           BusinessAuthorizationService authz,
-                          BusinessContext businessContext) {
+                          BusinessContext businessContext,
+                       za.co.salon.audit.AuditService auditService) {
         this.expenseRepository = expenseRepository;
+        this.auditService = auditService;
         this.accountRepository = accountRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.postingService = postingService;
@@ -94,6 +97,8 @@ public class ExpenseService {
         lines.add(new LineSpec(creditAccount, BigDecimal.ZERO, expense.getAmount().add(tax), "Payment"));
         postingService.post(businessId, "EXPENSE", expense.getId(), Instant.now(),
                 "Expense: " + expense.getDescription(), lines, expense.getCreatedBy());
+        auditService.log(expense.getBusinessId(), "EXPENSE_CREATED", "EXPENSE", expense.getId(), null,
+                java.util.Map.of("amount", expense.getAmount().toPlainString(), "description", expense.getDescription()));
 
         return toResponse(expense);
     }
@@ -123,6 +128,8 @@ public class ExpenseService {
         LocalDate today = LocalDate.now(ZoneId.of(
                 businessRepository.findById(expense.getBusinessId()).orElseThrow().getTimezone()));
         postingService.reverse(original.getId(), today, "Void expense " + expense.getId());
+        auditService.log(expense.getBusinessId(), "EXPENSE_VOIDED", "EXPENSE", expense.getId(), null,
+                java.util.Map.of("amount", expense.getAmount().toPlainString()));
 
         expense.setStatus(Expense.Status.VOIDED);
         expenseRepository.save(expense);

@@ -109,7 +109,7 @@ class CashFlowAndFilteringIntegrationTest {
         mockMvc.perform(post("/api/v1/sales/" + saleId + "/refunds")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amount\":400.0000,\"reason\":\"Customer unhappy\"}"))
+                        .content("{\"amount\":400.0000,\"reason\":\"Customer unhappy\",\"paymentMethod\":\"CASH\"}"))
                 .andExpect(status().isCreated());
 
         LocalDate today = LocalDate.now();

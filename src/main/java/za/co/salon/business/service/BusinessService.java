@@ -29,6 +29,7 @@ import java.util.Optional;
 public class BusinessService {
 
     private final BusinessRepository businessRepository;
+    private final za.co.salon.audit.AuditService auditService;
     private final BusinessMemberRepository memberRepository;
     private final UserRepository userRepository;
     private final BusinessAuthorizationService authz;
@@ -40,8 +41,10 @@ public class BusinessService {
                            UserRepository userRepository,
                            BusinessAuthorizationService authz,
                            BusinessContext businessContext,
-                           List<BusinessOnboardingHandler> onboardingHandlers) {
+                           List<BusinessOnboardingHandler> onboardingHandlers,
+                          za.co.salon.audit.AuditService auditService) {
         this.businessRepository = businessRepository;
+        this.auditService = auditService;
         this.memberRepository = memberRepository;
         this.userRepository = userRepository;
         this.authz = authz;
@@ -66,7 +69,6 @@ public class BusinessService {
         membership.setRole(BusinessMember.Role.OWNER);
         membership.setStatus(BusinessMember.Status.ACTIVE);
         memberRepository.save(membership);
-
         // Onboarding (chart of accounts, sequence counters) runs in this same
         // transaction: if seeding fails, the business creation rolls back too.
         for (BusinessOnboardingHandler handler : onboardingHandlers) {
@@ -150,6 +152,8 @@ public class BusinessService {
         member.setRole(BusinessMember.Role.valueOf(request.getRole()));
         member.setStatus(BusinessMember.Status.ACTIVE);
         memberRepository.save(member);
+        auditService.log(businessId, "MEMBER_ADDED", "BUSINESS_MEMBER", member.getId(), null,
+                java.util.Map.of("userId", String.valueOf(user.getId()), "role", member.getRole().name()));
 
         MemberResponse response = new MemberResponse();
         response.setId(member.getId());
@@ -181,6 +185,7 @@ public class BusinessService {
         business.setCity(request.getCity());
         business.setProvince(request.getProvince());
         business.setPostalCode(request.getPostalCode());
+        business.setVatRegistered(request.isVatRegistered());
     }
 
     private BusinessResponse toResponse(Business business) {
@@ -189,6 +194,7 @@ public class BusinessService {
         response.setName(business.getName());
         response.setEmail(business.getEmail());
         response.setPhoneNumber(business.getPhoneNumber());
+        response.setVatRegistered(business.isVatRegistered());
         response.setAddressLine1(business.getAddressLine1());
         response.setAddressLine2(business.getAddressLine2());
         response.setCity(business.getCity());

@@ -97,7 +97,8 @@ class SaleDraftIntegrationTest {
         api.createBusiness(token, "Tax Salon");
         long categoryId = createServiceCategory(token);
         long taxCodeId = createTaxCode(token);
-        // Service with VAT 15%: tax-exclusive price 100 -> tax 15, line total 115.
+        // Section-12 decision (phase 9): prices are tax-inclusive, and this business is
+        // NOT VAT-registered, so the coded VAT extracts nothing - R100 is simply R100.
         long serviceId = createServiceWithTax(token, categoryId, taxCodeId);
 
         MvcResult created = mockMvc.perform(post("/api/v1/sales")
@@ -108,8 +109,8 @@ class SaleDraftIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         String body = created.getResponse().getContentAsString();
-        assertThat(body).contains("\"taxAmount\":30.0000");
-        assertThat(body).contains("\"totalAmount\":230.0000");
+        assertThat(body).contains("\"taxAmount\":0.0000");
+        assertThat(body).contains("\"totalAmount\":200.0000");
     }
 
     @Test

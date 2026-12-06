@@ -19,4 +19,6 @@ public class BusinessResponse {
     private String currencyCode;
     private String timezone;
 
+
+    private boolean vatRegistered;
 }

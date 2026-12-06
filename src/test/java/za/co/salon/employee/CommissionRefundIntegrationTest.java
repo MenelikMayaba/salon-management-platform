@@ -62,7 +62,7 @@ class CommissionRefundIntegrationTest {
         mockMvc.perform(post("/api/v1/sales/" + saleId + "/refunds")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amount\":500.0000,\"reason\":\"Customer unhappy\"}"))
+                        .content("{\"amount\":500.0000,\"reason\":\"Customer unhappy\",\"paymentMethod\":\"CASH\"}"))
                 .andExpect(status().isCreated());
 
         Commission reversed = commissionRepository.findById(commission.getId()).orElseThrow();
@@ -95,7 +95,7 @@ class CommissionRefundIntegrationTest {
         MvcResult refund = mockMvc.perform(post("/api/v1/sales/" + saleId + "/refunds")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amount\":500.0000,\"reason\":\"too late\"}"))
+                        .content("{\"amount\":500.0000,\"reason\":\"too late\",\"paymentMethod\":\"CASH\"}"))
                 .andReturn();
         assertThat(refund.getResponse().getStatus())
                 .as("refund against a PAID commission must be rejected").isIn(409, 422);

@@ -48,6 +48,9 @@ public class Refund implements BusinessScoped {
     @Column(columnDefinition = "TEXT")
     private String reason;
 
+    @Column(length = 20)
+    private String paymentMethod;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)

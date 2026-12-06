@@ -1,5 +1,6 @@
 package za.co.salon.finance.posting;
 
+import za.co.salon.audit.AuditService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -38,17 +39,20 @@ public class JournalPostingService {
     private final AccountRepository accountRepository;
     private final BusinessRepository businessRepository;
     private final SequenceNumberService sequenceNumberService;
+    private final za.co.salon.audit.AuditService auditService;
 
     public JournalPostingService(JournalEntryRepository entryRepository,
                                  JournalEntryLineRepository lineRepository,
                                  AccountRepository accountRepository,
                                  BusinessRepository businessRepository,
-                                 SequenceNumberService sequenceNumberService) {
+                                 SequenceNumberService sequenceNumberService,
+                              za.co.salon.audit.AuditService auditService) {
         this.entryRepository = entryRepository;
         this.lineRepository = lineRepository;
         this.accountRepository = accountRepository;
         this.businessRepository = businessRepository;
         this.sequenceNumberService = sequenceNumberService;
+        this.auditService = auditService;
     }
 
     /**
@@ -97,6 +101,9 @@ public class JournalPostingService {
         entry.setCreatedBy(createdByUserId);
         entry.setPostedAt(Instant.now());
         entryRepository.save(entry);
+        auditService.log(entry.getBusinessId(), "JOURNAL_POSTED", "JOURNAL_ENTRY", entry.getId(), null,
+                java.util.Map.of("sourceType", entry.getSourceType(), "entryNumber", String.valueOf(entry.getEntryNumber()),
+                        "postingDate", String.valueOf(entry.getPostingDate())));
 
         for (ResolvedLine line : resolved) {
             JournalEntryLine entity = new JournalEntryLine();
@@ -140,6 +147,8 @@ public class JournalPostingService {
         reversal.setReversalOfId(original.getId());
         reversal.setPostedAt(Instant.now());
         entryRepository.save(reversal);
+        auditService.log(reversal.getBusinessId(), "JOURNAL_REVERSED", "JOURNAL_ENTRY", reversal.getId(), null,
+                java.util.Map.of("reversalOf", String.valueOf(reversal.getReversalOfId())));
 
         for (JournalEntryLine originalLine : lineRepository.findAllByJournalEntryId(original.getId())) {
             JournalEntryLine inverted = new JournalEntryLine();

@@ -28,11 +28,14 @@ import java.util.Optional;
 public class InventoryService {
 
     private final ProductStockBalanceRepository balanceRepository;
+    private final za.co.salon.audit.AuditService auditService;
     private final InventoryMovementRepository movementRepository;
 
     public InventoryService(ProductStockBalanceRepository balanceRepository,
-                            InventoryMovementRepository movementRepository) {
+                            InventoryMovementRepository movementRepository,
+                            za.co.salon.audit.AuditService auditService) {
         this.balanceRepository = balanceRepository;
+        this.auditService = auditService;
         this.movementRepository = movementRepository;
     }
 
@@ -71,6 +74,8 @@ public class InventoryService {
         movement.setNote(reason);
         movement.setCreatedBy(createdByUserId);
         movementRepository.save(movement);
+        auditService.log(businessId, "STOCK_ADJUSTED", "PRODUCT", productId, null,
+                java.util.Map.of("quantityChange", quantityChange.toPlainString(), "type", movementType.name()));
     }
 
     /**
@@ -126,6 +131,40 @@ public class InventoryService {
      * @return cost per product (qty x average unit cost) for the COGS posting
      */
     @Transactional(propagation = Propagation.REQUIRED)
+    /**
+     * Customer return on refund (phase 9, section-12 restock decision): stock comes
+     * back at the cost it left at, folded into the weighted average exactly like a
+     * receipt - because mathematically that is what it is. Writes the CUSTOMER_RETURN
+     * movement and returns the unit cost used so the caller can reverse COGS exactly.
+     */
+    public BigDecimal recordCustomerReturn(Long businessId, Long saleId, Long productId,
+                                           BigDecimal quantity, BigDecimal unitCost, Long createdByUserId) {
+        ProductStockBalance balance = balanceRepository.findForUpdate(businessId, productId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "No stock balance for product " + productId));
+        BigDecimal oldQty = balance.getQuantityOnHand();
+        BigDecimal oldAvg = balance.getAverageUnitCost();
+        BigDecimal newQty = oldQty.add(quantity);
+        BigDecimal newAvg = oldQty.multiply(oldAvg)
+                .add(quantity.multiply(unitCost))
+                .divide(newQty, 4, java.math.RoundingMode.HALF_UP);
+        balance.setQuantityOnHand(newQty);
+        balance.setAverageUnitCost(newAvg);
+        balanceRepository.save(balance);
+
+        InventoryMovement movement = new InventoryMovement();
+        movement.setBusinessId(businessId);
+        movement.setProductId(productId);
+        movement.setMovementType(InventoryMovement.MovementType.CUSTOMER_RETURN);
+        movement.setQuantityChange(quantity);
+        movement.setUnitCost(unitCost);
+        movement.setReferenceType("CUSTOMER_RETURN");
+        movement.setReferenceId(saleId);
+        movement.setCreatedBy(createdByUserId);
+        movementRepository.save(movement);
+        return unitCost;
+    }
+
     public Map<Long, BigDecimal> recordSaleMovements(Long businessId, Long saleId,
                                                      Map<Long, BigDecimal> quantitiesByProductId,
                                                      Long createdByUserId) {

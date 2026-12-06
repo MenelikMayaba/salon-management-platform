@@ -40,4 +40,7 @@ public class BusinessRequest {
     @Size(max = 20)
     private String postalCode;
 
+
+    // Section-12 decision (phase 9): only VAT-registered businesses extract VAT.
+    private boolean vatRegistered = false;
 }
