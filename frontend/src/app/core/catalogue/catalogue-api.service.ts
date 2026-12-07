@@ -1,0 +1,109 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { PagedResponse } from '../api/paged-response.model';
+import {
+  CustomerRequest,
+  CustomerResponse,
+  EmployeeResponse,
+  ProductResponse,
+  ServiceCategoryRequest,
+  ServiceCategoryResponse,
+  ServiceRequest,
+  ServiceResponse,
+  TaxCodeResponse,
+} from './catalogue.models';
+
+@Injectable({ providedIn: 'root' })
+export class CatalogueApiService {
+  private readonly http = inject(HttpClient);
+  private readonly apiBaseUrl = environment.apiBaseUrl;
+
+  listCustomers(page: number, size: number): Observable<PagedResponse<CustomerResponse>> {
+    return this.http.get<PagedResponse<CustomerResponse>>(`${this.apiBaseUrl}/customers`, {
+      params: pageParams(page, size).set('sort', 'id,desc'),
+    });
+  }
+
+  createCustomer(request: CustomerRequest): Observable<CustomerResponse> {
+    return this.http.post<CustomerResponse>(`${this.apiBaseUrl}/customers`, request);
+  }
+
+  getCustomer(id: number): Observable<CustomerResponse> {
+    return this.http.get<CustomerResponse>(`${this.apiBaseUrl}/customers/${id}`);
+  }
+
+  updateCustomer(id: number, request: CustomerRequest): Observable<CustomerResponse> {
+    return this.http.put<CustomerResponse>(`${this.apiBaseUrl}/customers/${id}`, request);
+  }
+
+  listServices(page: number, size: number): Observable<PagedResponse<ServiceResponse>> {
+    return this.http.get<PagedResponse<ServiceResponse>>(`${this.apiBaseUrl}/services`, {
+      params: pageParams(page, size).set('sort', 'id,desc'),
+    });
+  }
+
+  getService(id: number): Observable<ServiceResponse> {
+    return this.http.get<ServiceResponse>(`${this.apiBaseUrl}/services/${id}`);
+  }
+
+  createService(request: ServiceRequest): Observable<ServiceResponse> {
+    return this.http.post<ServiceResponse>(`${this.apiBaseUrl}/services`, request);
+  }
+
+  updateService(id: number, request: ServiceRequest): Observable<ServiceResponse> {
+    return this.http.put<ServiceResponse>(`${this.apiBaseUrl}/services/${id}`, request);
+  }
+
+  listServiceCategories(
+    page: number,
+    size: number,
+  ): Observable<PagedResponse<ServiceCategoryResponse>> {
+    return this.http.get<PagedResponse<ServiceCategoryResponse>>(
+      `${this.apiBaseUrl}/service-categories`,
+      {
+        params: pageParams(page, size).set('sort', 'id,desc'),
+      },
+    );
+  }
+
+  createServiceCategory(request: ServiceCategoryRequest): Observable<ServiceCategoryResponse> {
+    return this.http.post<ServiceCategoryResponse>(
+      `${this.apiBaseUrl}/service-categories`,
+      request,
+    );
+  }
+
+  updateServiceCategory(
+    id: number,
+    request: ServiceCategoryRequest,
+  ): Observable<ServiceCategoryResponse> {
+    return this.http.put<ServiceCategoryResponse>(
+      `${this.apiBaseUrl}/service-categories/${id}`,
+      request,
+    );
+  }
+
+  listTaxCodes(page: number, size: number): Observable<PagedResponse<TaxCodeResponse>> {
+    return this.http.get<PagedResponse<TaxCodeResponse>>(`${this.apiBaseUrl}/tax-codes`, {
+      params: pageParams(page, size).set('sort', 'id,asc'),
+    });
+  }
+
+  listProducts(page: number, size: number): Observable<PagedResponse<ProductResponse>> {
+    return this.http.get<PagedResponse<ProductResponse>>(`${this.apiBaseUrl}/products`, {
+      params: pageParams(page, size),
+    });
+  }
+
+  listEmployees(page: number, size: number): Observable<PagedResponse<EmployeeResponse>> {
+    return this.http.get<PagedResponse<EmployeeResponse>>(`${this.apiBaseUrl}/employees`, {
+      params: pageParams(page, size),
+    });
+  }
+}
+
+function pageParams(page: number, size: number): HttpParams {
+  return new HttpParams().set('page', page).set('size', size);
+}

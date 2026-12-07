@@ -1,0 +1,92 @@
+<section class="sales-page" aria-labelledby="sales-title">
+  <header class="sales-heading">
+    <div>
+      <p class="section-label">Operations</p>
+      <h1 id="sales-title">Sales</h1>
+      <p class="page-note">Draft and completed sales for the active business.</p>
+    </div>
+    @if (canCreateSale()) {
+      <a class="new-sale-link" routerLink="/sales/new">New sale</a>
+    }
+  </header>
+
+  @if (businessContext.selectedBusinessId() === null) {
+    <div class="notice-panel">
+      <h2>Select a business</h2>
+      <p>Choose a business before sales can be loaded.</p>
+    </div>
+  } @else {
+    @if (error()) {
+      <div class="warning-panel" role="alert">
+        <h2>Sales could not be loaded</h2>
+        <p>The sales ledger is unavailable right now.</p>
+        <button type="button" (click)="retry()">Try again</button>
+      </div>
+    }
+
+    @if (loading()) {
+      <p class="loading-state" role="status">Loading sales…</p>
+    }
+
+    @if (!loading() && !error() && sales().length === 0) {
+      <div class="notice-panel empty-sales">
+        <h2>No sales have been recorded</h2>
+        <p>New draft sales will appear here after they are created.</p>
+      </div>
+    }
+
+    @if (sales().length > 0) {
+      <div class="sale-list" aria-label="Sales ledger">
+        @for (sale of sales(); track sale.id) {
+          <article class="sale-card">
+            <header class="sale-card-heading">
+              <div>
+                <h2>{{ displaySaleNumber(sale) }}</h2>
+                <p>{{ sale.createdAt | date:'medium' }}</p>
+              </div>
+              <span class="sale-status" [class]="'sale-status ' + statusClass(sale.status)">{{ sale.status }}</span>
+            </header>
+
+            <dl class="sale-figures">
+              <div>
+                <dt>Total</dt>
+                <dd>{{ sale.totalAmount | currency: currencyCode():'symbol-narrow' }}</dd>
+              </div>
+              <div>
+                <dt>Paid</dt>
+                <dd>{{ sale.paidAmount | currency: currencyCode():'symbol-narrow' }}</dd>
+              </div>
+              <div>
+                <dt>Outstanding</dt>
+                <dd class="outstanding-amount">{{ sale.outstandingAmount | currency: currencyCode():'symbol-narrow' }}</dd>
+              </div>
+              @if (sale.refundedAmount > 0) {
+                <div>
+                  <dt>Refunded</dt>
+                  <dd>{{ sale.refundedAmount | currency: currencyCode():'symbol-narrow' }}</dd>
+                </div>
+              }
+            </dl>
+
+            <footer class="sale-card-footer">
+              <span class="payment-state">{{ paymentState(sale) }}</span>
+              @if (sale.completedAt) {
+                <span>Completed {{ sale.completedAt | date:'mediumDate' }}</span>
+              } @else {
+                <span>Not completed</span>
+              }
+            </footer>
+          </article>
+        }
+      </div>
+
+      @if (totalPages() > 1) {
+        <nav class="pagination" aria-label="Sales pages">
+          <button type="button" (click)="previousPage()" [disabled]="page() === 0 || loading()">Previous</button>
+          <span>Page {{ page() + 1 }} of {{ totalPages() }} · {{ totalElements() }} sales</span>
+          <button type="button" (click)="nextPage()" [disabled]="page() + 1 >= totalPages() || loading()">Next</button>
+        </nav>
+      }
+    }
+  }
+</section>

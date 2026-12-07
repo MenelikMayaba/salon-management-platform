@@ -1,0 +1,243 @@
+.new-sale-page {
+  max-width: 74rem;
+}
+
+.new-sale-heading {
+  border-bottom: 2px solid var(--color-ink);
+  padding-bottom: 1.3rem;
+}
+
+.section-label {
+  color: var(--color-secondary);
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin: 0 0 0.25rem;
+}
+
+h1 {
+  font-size: clamp(2.4rem, 12vw, 5.4rem);
+  letter-spacing: -0.065em;
+  line-height: 0.9;
+  margin: 0;
+}
+
+.page-note {
+  color: var(--color-muted);
+  line-height: 1.5;
+  margin: 0.8rem 0 0;
+  max-width: 44rem;
+}
+
+.notice-panel,
+.warning-panel,
+.builder-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-ink);
+}
+
+.notice-panel,
+.warning-panel {
+  border-left: 0.45rem solid var(--color-warning);
+  margin-top: 1.2rem;
+  padding: 1rem;
+}
+
+.notice-panel h2,
+.warning-panel h2,
+.builder-panel h2 {
+  margin: 0;
+}
+
+.limitation {
+  border-left-color: var(--color-secondary);
+  line-height: 1.45;
+}
+
+.loading-state {
+  border: 1px dashed var(--color-border);
+  color: var(--color-muted);
+  margin-top: 1.2rem;
+  padding: 1rem;
+}
+
+.checkout-layout {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.2rem;
+}
+
+.builder-panel {
+  box-shadow: var(--shadow-offset);
+  padding: 1rem;
+}
+
+.panel-heading {
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 0.7rem;
+}
+
+.panel-heading p {
+  color: var(--color-muted);
+  margin: 0.35rem 0 0;
+}
+
+label {
+  display: block;
+  font-weight: 700;
+  margin-top: 0.9rem;
+}
+
+label span {
+  color: var(--color-muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+input,
+select {
+  background: #fff;
+  border: 1px solid var(--color-ink);
+  color: var(--color-ink);
+  font: inherit;
+  margin-top: 0.3rem;
+  min-height: 2.9rem;
+  padding: 0.65rem;
+  width: 100%;
+}
+
+input:focus,
+select:focus,
+button:focus,
+a:focus {
+  outline: 3px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+  outline-offset: 2px;
+}
+
+.field-error {
+  color: #8a2f1d;
+  font-weight: 700;
+  margin: 0.55rem 0 0;
+}
+
+.secondary-action,
+.form-actions button,
+.draft-lines button {
+  background: var(--color-primary);
+  border: 1px solid var(--color-ink);
+  box-shadow: 0.18rem 0.18rem 0 var(--color-ink);
+  color: var(--color-surface);
+  cursor: pointer;
+  font-weight: 750;
+  min-height: 2.9rem;
+  padding: 0.75rem 1rem;
+}
+
+.secondary-action {
+  margin-top: 1rem;
+  width: 100%;
+}
+
+.empty-state {
+  color: var(--color-muted);
+  line-height: 1.5;
+}
+
+.draft-lines {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+
+.draft-lines li {
+  border: 1px solid var(--color-border);
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.8rem;
+}
+
+.draft-lines li > div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.draft-lines span {
+  color: var(--color-muted);
+}
+
+.estimated-total {
+  align-items: center;
+  border-top: 2px solid var(--color-ink);
+  display: flex;
+  justify-content: space-between;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+}
+
+.estimated-total strong {
+  font-size: 1.8rem;
+  letter-spacing: -0.04em;
+}
+
+.total-note {
+  background: #fff7e8;
+  border-left: 0.3rem solid var(--color-warning);
+  color: var(--color-muted);
+  line-height: 1.45;
+  padding: 0.7rem;
+}
+
+.submit-error {
+  margin-top: 1rem;
+}
+
+.form-actions {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.form-actions a {
+  border: 1px solid var(--color-border);
+  color: var(--color-ink);
+  display: block;
+  font-weight: 700;
+  min-height: 2.9rem;
+  padding: 0.75rem;
+  text-align: center;
+  text-decoration: none;
+}
+
+.form-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (min-width: 760px) {
+  .checkout-layout {
+    align-items: start;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+
+  .checkout-layout > .builder-panel:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .draft-review {
+    grid-row: span 2;
+  }
+
+  .secondary-action {
+    width: auto;
+  }
+
+  .draft-lines li {
+    align-items: center;
+    grid-template-columns: 1fr auto;
+  }
+
+  .form-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+}

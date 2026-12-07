@@ -1,0 +1,60 @@
+<section class="customers-page" aria-labelledby="customers-title">
+  <header class="page-heading">
+    <div>
+      <p class="section-label">Operations</p>
+      <h1 id="customers-title">Customers</h1>
+      <p class="page-note">Customer records used by sales and front-desk operations.</p>
+    </div>
+    @if (canWriteCustomers()) {
+      <a class="primary-link" routerLink="/customers/new">New customer</a>
+    }
+  </header>
+
+  @if (businessContext.selectedBusinessId() === null) {
+    <div class="notice-panel"><h2>Select a business</h2><p>Choose a business before customers can be loaded.</p></div>
+  } @else {
+    @if (error()) {
+      <div class="warning-panel" role="alert">
+        <h2>Customers could not be loaded</h2>
+        <p>The customer list is unavailable right now.</p>
+        <button type="button" (click)="retry()">Try again</button>
+      </div>
+    }
+    @if (loading()) {
+      <p class="loading-state" role="status">Loading customers…</p>
+    }
+    @if (!loading() && !error() && customers().length === 0) {
+      <div class="notice-panel"><h2>No customers have been recorded</h2><p>New customers will appear here after they are created.</p></div>
+    }
+
+    @if (customers().length > 0) {
+      <div class="customer-list" aria-label="Customer list">
+        @for (customer of customers(); track customer.id) {
+          <article class="customer-card">
+            <header>
+              <div>
+                <h2>{{ customer.firstName }} {{ customer.lastName }}</h2>
+                <p>{{ customer.phoneNumber || 'No phone number' }}</p>
+                <p>{{ customer.email || 'No email address' }}</p>
+              </div>
+              <span [class.inactive]="!customer.active">{{ customer.active ? 'Active' : 'Inactive' }}</span>
+            </header>
+            @if (customer.notes) {
+              <p class="notes">{{ customer.notes }}</p>
+            }
+            @if (canWriteCustomers()) {
+              <a [routerLink]="['/customers', customer.id, 'edit']">Edit customer</a>
+            }
+          </article>
+        }
+      </div>
+      @if (totalPages() > 1) {
+        <nav class="pagination" aria-label="Customer pages">
+          <button type="button" (click)="previousPage()" [disabled]="page() === 0 || loading()">Previous</button>
+          <span>Page {{ page() + 1 }} of {{ totalPages() }} · {{ totalElements() }} customers</span>
+          <button type="button" (click)="nextPage()" [disabled]="page() + 1 >= totalPages() || loading()">Next</button>
+        </nav>
+      }
+    }
+  }
+</section>

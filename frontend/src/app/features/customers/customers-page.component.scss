@@ -1,0 +1,21 @@
+.customers-page { max-width: 72rem; }
+.page-heading { align-items: end; border-bottom: 2px solid var(--color-ink); display: flex; gap: 1rem; justify-content: space-between; padding-bottom: 1.3rem; }
+.section-label { color: var(--color-secondary); font-size: .95rem; font-weight: 700; margin: 0 0 .25rem; }
+h1 { font-size: clamp(2.4rem, 12vw, 5.4rem); letter-spacing: -.065em; line-height: .9; margin: 0; }
+.page-note { color: var(--color-muted); margin: .8rem 0 0; }
+.primary-link, .pagination button, .warning-panel button { background: var(--color-primary); border: 1px solid var(--color-ink); box-shadow: .18rem .18rem 0 var(--color-ink); color: var(--color-surface); display: inline-block; font-weight: 700; min-height: 2.9rem; padding: .8rem 1rem; text-decoration: none; }
+.notice-panel, .warning-panel, .customer-card { background: var(--color-surface); border: 1px solid var(--color-ink); }
+.notice-panel, .warning-panel { border-left: .45rem solid var(--color-warning); margin-top: 1.2rem; padding: 1rem; }
+h2 { margin: 0; }
+.warning-panel button, .pagination button { cursor: pointer; }
+.pagination button:disabled { cursor: not-allowed; opacity: .45; }
+.loading-state { border: 1px dashed var(--color-border); color: var(--color-muted); margin-top: 1.2rem; padding: 1rem; }
+.customer-list { display: grid; gap: 1rem; margin-top: 1.2rem; }
+.customer-card { box-shadow: var(--shadow-offset); padding: 1rem; }
+.customer-card header { align-items: start; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; gap: 1rem; padding-bottom: .8rem; }
+.customer-card header p, .notes { color: var(--color-muted); margin: .3rem 0 0; }
+.customer-card header span { border: 1px solid var(--color-ink); font-size: .78rem; font-weight: 800; padding: .3rem .45rem; }
+.customer-card header span.inactive { background: #f3f3f3; color: var(--color-muted); }
+.customer-card > a { display: inline-block; font-weight: 700; margin-top: .8rem; }
+.pagination { align-items: center; display: flex; flex-wrap: wrap; gap: .8rem; justify-content: space-between; margin-top: 1.2rem; }
+@media (max-width: 620px) { .page-heading { align-items: stretch; flex-direction: column; } }

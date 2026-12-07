@@ -1,0 +1,145 @@
+<section class="new-sale-page" aria-labelledby="new-sale-title">
+  <header class="new-sale-heading">
+    <p class="section-label">Sales</p>
+    <h1 id="new-sale-title">New sale</h1>
+    <p class="page-note">Build the draft locally, then create it in the backend. Payment and completion happen in a later workflow.</p>
+  </header>
+
+  @if (businessContext.selectedBusinessId() === null) {
+    <div class="notice-panel">
+      <h2>Select a business</h2>
+      <p>Choose a business before creating a sale.</p>
+    </div>
+  } @else if (!canCreateSale()) {
+    <div class="notice-panel" role="alert">
+      <h2>Sale creation is not available</h2>
+      <p>Your role can view sales but cannot create sale drafts.</p>
+      <a routerLink="/sales">Back to sales</a>
+    </div>
+  } @else {
+    @if (loadingCatalogues()) {
+      <p class="loading-state" role="status">Loading customers, services, products, and employees…</p>
+    }
+
+    @if (catalogueErrorMessage()) {
+      <div class="warning-panel" role="alert">
+        <h2>Checkout catalogue unavailable</h2>
+        <p>{{ catalogueErrorMessage() }}</p>
+      </div>
+    }
+
+    @if (catalogueLimitationMessage()) {
+      <div class="warning-panel limitation" role="status">{{ catalogueLimitationMessage() }}</div>
+    }
+
+    @if (!loadingCatalogues() && !catalogueErrorMessage()) {
+      <form [formGroup]="form" class="checkout-layout" (ngSubmit)="submitDraft()">
+        <section class="builder-panel" aria-labelledby="customer-heading">
+          <h2 id="customer-heading">Customer</h2>
+          <label for="customerId">Customer <span>optional</span></label>
+          <select id="customerId" formControlName="customerId">
+            <option [ngValue]="null">Walk-in / no customer</option>
+            @for (customer of activeCustomers(); track customer.id) {
+              <option [ngValue]="customer.id">{{ customer.firstName }} {{ customer.lastName }}</option>
+            }
+          </select>
+        </section>
+
+        <section class="builder-panel" aria-labelledby="item-builder-heading">
+          <div class="panel-heading">
+            <h2 id="item-builder-heading">Add item</h2>
+            <p>Only active catalogue rows are offered.</p>
+          </div>
+
+          <div class="form-grid">
+            <label for="itemType">Item type</label>
+            <select id="itemType" formControlName="itemType" (change)="onItemTypeChange()">
+              <option value="SERVICE">Service</option>
+              <option value="PRODUCT">Product</option>
+            </select>
+
+            <label for="catalogueItemId">{{ form.controls.itemType.value === 'PRODUCT' ? 'Product' : 'Service' }}</label>
+            <select id="catalogueItemId" formControlName="catalogueItemId">
+              <option [ngValue]="null">Choose {{ form.controls.itemType.value === 'PRODUCT' ? 'a product' : 'a service' }}</option>
+              @for (option of catalogueOptions(); track option.id) {
+                <option [ngValue]="option.id">{{ option.name }} · {{ option.price | currency: currencyCode():'symbol-narrow' }}</option>
+              }
+            </select>
+            @if (form.controls.catalogueItemId.touched && form.controls.catalogueItemId.hasError('required')) {
+              <p class="field-error">Choose a catalogue item.</p>
+            }
+
+            <label for="employeeId">Employee <span>optional</span></label>
+            <select id="employeeId" formControlName="employeeId">
+              <option [ngValue]="null">No employee attribution</option>
+              @for (employee of activeEmployees(); track employee.id) {
+                <option [ngValue]="employee.id">{{ employee.firstName }} {{ employee.lastName }}</option>
+              }
+            </select>
+
+            <label for="quantity">Quantity</label>
+            <input id="quantity" type="number" min="0.0001" step="0.0001" formControlName="quantity">
+            @if (form.controls.quantity.touched && form.controls.quantity.invalid) {
+              <p class="field-error">Quantity must be greater than zero.</p>
+            }
+
+            <label for="discountAmount">Line discount</label>
+            <input id="discountAmount" type="number" min="0" step="0.0001" formControlName="discountAmount">
+            @if (form.controls.discountAmount.touched && form.controls.discountAmount.invalid) {
+              <p class="field-error">Discount cannot be negative.</p>
+            }
+          </div>
+
+          @if (itemErrorMessage()) {
+            <p class="field-error" role="alert">{{ itemErrorMessage() }}</p>
+          }
+
+          <button class="secondary-action" type="button" (click)="addItem()">Add item to draft</button>
+        </section>
+
+        <section class="builder-panel draft-review" aria-labelledby="draft-review-heading">
+          <div class="panel-heading">
+            <h2 id="draft-review-heading">Draft review</h2>
+            <p>{{ draftItems().length }} item{{ draftItems().length === 1 ? '' : 's' }}</p>
+          </div>
+
+          @if (draftItems().length === 0) {
+            <p class="empty-state">No items have been added. The backend requires at least one item.</p>
+          } @else {
+            <ul class="draft-lines">
+              @for (item of draftItems(); track $index) {
+                <li>
+                  <div>
+                    <strong>{{ item.description }}</strong>
+                    <span>{{ item.quantity }} × {{ item.unitPrice | currency: currencyCode():'symbol-narrow' }}</span>
+                    @if (item.discountAmount > 0) {
+                      <span>Discount {{ item.discountAmount | currency: currencyCode():'symbol-narrow' }}</span>
+                    }
+                  </div>
+                  <button type="button" (click)="removeItem($index)">Remove</button>
+                </li>
+              }
+            </ul>
+
+            <div class="estimated-total">
+              <span>Estimated total</span>
+              <strong>{{ estimatedTotal() | currency: currencyCode():'symbol-narrow' }}</strong>
+            </div>
+            <p class="total-note">This is a local estimate. Backend tax, rounding, snapshots, and final totals are authoritative.</p>
+          }
+
+          @if (errorMessage()) {
+            <div class="warning-panel submit-error" role="alert">{{ errorMessage() }}</div>
+          }
+
+          <div class="form-actions">
+            <a routerLink="/sales">Cancel</a>
+            <button type="submit" [disabled]="draftItems().length === 0 || isSubmitting()">
+              {{ isSubmitting() ? 'Creating draft…' : 'Create draft sale' }}
+            </button>
+          </div>
+        </section>
+      </form>
+    }
+  }
+</section>

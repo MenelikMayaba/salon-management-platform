@@ -1,0 +1,63 @@
+<section class="service-form-page" aria-labelledby="service-form-title">
+  <header class="page-heading">
+    <p class="section-label">Services</p>
+    <h1 id="service-form-title">{{ editMode() ? 'Edit service' : 'New service' }}</h1>
+    <p class="page-note">Services are selectable during checkout when active.</p>
+  </header>
+  @if (!canWriteServices()) {
+    <div class="notice-panel" role="alert">
+      <h2>Service editing is not available</h2>
+      <p>Your role can view services but cannot change them.</p>
+      <a routerLink="/services">Back to services</a>
+    </div>
+  } @else {
+    @if (loading()) {
+      <p class="loading-state">Loading service…</p>
+    }
+    @if (!loading()) {
+      <form [formGroup]="form" (ngSubmit)="submit()" class="service-form">
+        <section class="form-panel">
+          @if (lookupWarning()) {
+            <div class="warning-panel" role="status">{{ lookupWarning() }}</div>
+          }
+          <label for="categoryId">Category</label
+          ><select id="categoryId" formControlName="categoryId">
+            <option [ngValue]="null">Select a category</option>
+            @for (category of categories(); track category.id) {
+              <option [ngValue]="category.id">{{ category.name }}</option>
+            }
+          </select>
+          <label for="name">Name</label><input id="name" formControlName="name" />
+          @if (form.controls.name.touched && form.controls.name.hasError('required')) {
+            <p class="field-error">Name is required.</p>
+          }
+          <label for="description">Description <span>optional</span></label
+          ><textarea id="description" rows="3" formControlName="description"></textarea>
+          <label for="durationMinutes">Duration minutes</label
+          ><input id="durationMinutes" type="number" min="1" formControlName="durationMinutes" />
+          <label for="price">Price</label
+          ><input id="price" type="number" min="0" step="0.01" formControlName="price" />
+          <label for="taxCodeId">Tax code <span>optional</span></label
+          ><select id="taxCodeId" formControlName="taxCodeId">
+            <option [ngValue]="null">No tax code</option>
+            @for (taxCode of taxCodes(); track taxCode.id) {
+              <option [ngValue]="taxCode.id">{{ taxCode.name }} ({{ taxCode.rate }}%)</option>
+            }
+          </select>
+          <label class="active-toggle" for="active"
+            ><input id="active" type="checkbox" formControlName="active" /> Active service</label
+          >
+          @if (errorMessage()) {
+            <div class="warning-panel" role="alert">{{ errorMessage() }}</div>
+          }
+          <div class="form-actions">
+            <a routerLink="/services">Cancel</a
+            ><button type="submit" [disabled]="isSubmitting()">
+              {{ isSubmitting() ? 'Saving…' : 'Save service' }}
+            </button>
+          </div>
+        </section>
+      </form>
+    }
+  }
+</section>

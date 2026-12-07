@@ -1,0 +1,84 @@
+<section class="services-page" aria-labelledby="services-title">
+  <header class="page-heading">
+    <div>
+      <p class="section-label">Operations</p>
+      <h1 id="services-title">Services</h1>
+      <p class="page-note">Bookable services, pricing, and duration.</p>
+    </div>
+    @if (canWriteServices()) {
+      <div class="header-actions">
+        <a routerLink="/services/categories">Manage categories</a
+        ><a class="primary-link" routerLink="/services/new">New service</a>
+      </div>
+    }
+  </header>
+  @if (businessContext.selectedBusinessId() === null) {
+    <div class="notice-panel">
+      <h2>Select a business</h2>
+      <p>Choose a business before services can be loaded.</p>
+    </div>
+  } @else {
+    @if (error()) {
+      <div class="warning-panel" role="alert">
+        <h2>Services could not be loaded</h2>
+        <button type="button" (click)="retry()">Try again</button>
+      </div>
+    }
+    @if (loading()) {
+      <p class="loading-state" role="status">Loading services…</p>
+    }
+    @if (!loading() && !error() && services().length === 0) {
+      <div class="notice-panel">
+        <h2>No services have been recorded</h2>
+        <p>Create service categories and services before using them in checkout.</p>
+      </div>
+    }
+    @if (services().length > 0) {
+      <div class="service-list">
+        @for (service of services(); track service.id) {
+          <article class="service-card">
+            <header>
+              <div>
+                <h2>{{ service.name }}</h2>
+                <p>{{ service.categoryName || 'Uncategorised' }}</p>
+              </div>
+              <span [class.inactive]="!service.active">{{
+                service.active ? 'Active' : 'Inactive'
+              }}</span>
+            </header>
+            <dl>
+              <div>
+                <dt>Duration</dt>
+                <dd>{{ service.durationMinutes }} minutes</dd>
+              </div>
+              <div>
+                <dt>Price</dt>
+                <dd>{{ service.price | currency: currencyCode() : 'symbol-narrow' }}</dd>
+              </div>
+            </dl>
+            @if (service.description) {
+              <p class="description">{{ service.description }}</p>
+            }
+            @if (canWriteServices()) {
+              <a [routerLink]="['/services', service.id, 'edit']">Edit service</a>
+            }
+          </article>
+        }
+      </div>
+      @if (totalPages() > 1) {
+        <nav class="pagination" aria-label="Service pages">
+          <button type="button" (click)="previousPage()" [disabled]="page() === 0 || loading()">
+            Previous</button
+          ><span>Page {{ page() + 1 }} of {{ totalPages() }} · {{ totalElements() }} services</span
+          ><button
+            type="button"
+            (click)="nextPage()"
+            [disabled]="page() + 1 >= totalPages() || loading()"
+          >
+            Next
+          </button>
+        </nav>
+      }
+    }
+  }
+</section>

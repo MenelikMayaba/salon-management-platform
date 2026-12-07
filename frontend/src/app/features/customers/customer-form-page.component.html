@@ -1,0 +1,46 @@
+<section class="customer-form-page" aria-labelledby="customer-form-title">
+  <header class="page-heading">
+    <p class="section-label">Customers</p>
+    <h1 id="customer-form-title">{{ editMode() ? 'Edit customer' : 'New customer' }}</h1>
+    <p class="page-note">Customer details are shared with the active business and used during checkout.</p>
+  </header>
+
+  @if (!canWriteCustomers()) {
+    <div class="notice-panel" role="alert"><h2>Customer editing is not available</h2><p>Your role can view customers but cannot change customer records.</p><a routerLink="/customers">Back to customers</a></div>
+  } @else {
+    @if (loadingCustomer()) {
+      <p class="loading-state" role="status">Loading customer…</p>
+    }
+    @if (!loadingCustomer()) {
+      <form [formGroup]="form" (ngSubmit)="submit()" class="customer-form">
+        <section class="form-panel">
+          <label for="firstName">First name</label>
+          <input id="firstName" formControlName="firstName" autocomplete="given-name">
+          @if (form.controls.firstName.touched && form.controls.firstName.hasError('required')) { <p class="field-error">First name is required.</p> }
+
+          <label for="lastName">Last name</label>
+          <input id="lastName" formControlName="lastName" autocomplete="family-name">
+          @if (form.controls.lastName.touched && form.controls.lastName.hasError('required')) { <p class="field-error">Last name is required.</p> }
+
+          <label for="email">Email <span>optional</span></label>
+          <input id="email" type="email" formControlName="email" autocomplete="email">
+
+          <label for="phoneNumber">Phone <span>optional</span></label>
+          <input id="phoneNumber" formControlName="phoneNumber" autocomplete="tel">
+
+          <label for="notes">Notes <span>optional</span></label>
+          <textarea id="notes" rows="4" formControlName="notes"></textarea>
+
+          <label class="active-toggle" for="active"><input id="active" type="checkbox" formControlName="active"> Active customer</label>
+          <p class="help-text">Inactive customers remain visible historically but cannot be used for new sale drafts.</p>
+
+          @if (errorMessage()) { <div class="warning-panel" role="alert">{{ errorMessage() }}</div> }
+          <div class="form-actions">
+            <a routerLink="/customers">Cancel</a>
+            <button type="submit" [disabled]="isSubmitting()">{{ isSubmitting() ? 'Saving…' : 'Save customer' }}</button>
+          </div>
+        </section>
+      </form>
+    }
+  }
+</section>

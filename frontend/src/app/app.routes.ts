@@ -7,16 +7,29 @@ import { DashboardPage } from './features/dashboard/dashboard-page.component';
 import { ModulePage } from './features/module-pages/module-page.component';
 import { moduleRegistry } from './features/module-pages/module-registry';
 import { NotFoundPage } from './features/not-found/not-found-page.component';
+import { CustomerFormPage } from './features/customers/customer-form-page.component';
+import { CustomersPage } from './features/customers/customers-page.component';
 import { BusinessSetupPage } from './features/onboarding/business-setup-page.component';
+import { NewSalePage } from './features/sales/new-sale-page.component';
+import { SalesPage } from './features/sales/sales-page.component';
+import { ServiceCategoriesPage } from './features/services/service-categories-page.component';
+import { ServiceFormPage } from './features/services/service-form-page.component';
+import { ServicesPage } from './features/services/services-page.component';
 import { AppShell } from './layout/app-shell.component';
 
 const moduleRoutes = moduleRegistry
-  .filter((moduleDefinition) => moduleDefinition.id !== 'dashboard')
+  .filter(
+    (moduleDefinition) =>
+      moduleDefinition.id !== 'dashboard' &&
+      moduleDefinition.id !== 'sales' &&
+      moduleDefinition.id !== 'customers' &&
+      moduleDefinition.id !== 'services',
+  )
   .map((moduleDefinition) => {
     return {
       path: moduleDefinition.path.slice(1),
       component: ModulePage,
-      data: { moduleId: moduleDefinition.id }
+      data: { moduleId: moduleDefinition.id },
     };
   });
 
@@ -31,8 +44,17 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', component: DashboardPage },
-      ...moduleRoutes
-    ]
+      { path: 'sales', component: SalesPage },
+      { path: 'sales/new', component: NewSalePage },
+      { path: 'customers', component: CustomersPage },
+      { path: 'customers/new', component: CustomerFormPage },
+      { path: 'customers/:id/edit', component: CustomerFormPage },
+      { path: 'services', component: ServicesPage },
+      { path: 'services/new', component: ServiceFormPage },
+      { path: 'services/categories', component: ServiceCategoriesPage },
+      { path: 'services/:id/edit', component: ServiceFormPage },
+      ...moduleRoutes,
+    ],
   },
-  { path: '**', component: NotFoundPage }
+  { path: '**', component: NotFoundPage },
 ];

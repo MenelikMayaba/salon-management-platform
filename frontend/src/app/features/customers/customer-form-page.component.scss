@@ -1,0 +1,21 @@
+.customer-form-page { max-width: 54rem; }
+.page-heading { border-bottom: 2px solid var(--color-ink); padding-bottom: 1.3rem; }
+.section-label { color: var(--color-secondary); font-size: .95rem; font-weight: 700; margin: 0 0 .25rem; }
+h1 { font-size: clamp(2.4rem, 12vw, 5rem); letter-spacing: -.065em; line-height: .9; margin: 0; }
+.page-note, .help-text { color: var(--color-muted); line-height: 1.5; margin: .8rem 0 0; }
+.notice-panel, .warning-panel, .form-panel { background: var(--color-surface); border: 1px solid var(--color-ink); }
+.notice-panel, .warning-panel { border-left: .45rem solid var(--color-warning); margin-top: 1.2rem; padding: 1rem; }
+.form-panel { box-shadow: var(--shadow-offset); margin-top: 1.2rem; padding: 1rem; }
+.loading-state { border: 1px dashed var(--color-border); color: var(--color-muted); margin-top: 1.2rem; padding: 1rem; }
+label { display: block; font-weight: 700; margin-top: .9rem; }
+label span { color: var(--color-muted); font-size: .82rem; font-weight: 500; }
+input, textarea { background: #fff; border: 1px solid var(--color-ink); color: var(--color-ink); font: inherit; margin-top: .3rem; padding: .65rem; width: 100%; }
+input:not([type='checkbox']) { min-height: 2.9rem; }
+.active-toggle { align-items: center; display: flex; gap: .6rem; }
+.active-toggle input { margin: 0; width: auto; }
+.field-error { color: #8a2f1d; font-weight: 700; margin: .55rem 0 0; }
+.form-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: flex-end; margin-top: 1.2rem; }
+.form-actions a { font-weight: 700; }
+.form-actions button { background: var(--color-primary); border: 1px solid var(--color-ink); box-shadow: .18rem .18rem 0 var(--color-ink); color: var(--color-surface); cursor: pointer; font-weight: 700; min-height: 2.9rem; padding: .8rem 1rem; }
+.form-actions button:disabled { cursor: not-allowed; opacity: .55; }
+input:focus, textarea:focus, button:focus, a:focus { outline: 3px solid color-mix(in srgb, var(--color-primary) 35%, transparent); outline-offset: 2px; }

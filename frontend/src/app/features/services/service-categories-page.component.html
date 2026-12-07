@@ -1,0 +1,66 @@
+<section class="categories-page" aria-labelledby="categories-title">
+  <header class="page-heading">
+    <div>
+      <p class="section-label">Services</p>
+      <h1 id="categories-title">Service categories</h1>
+      <p class="page-note">Categories organise bookable services.</p>
+    </div>
+    <a routerLink="/services">Back to services</a>
+  </header>
+  @if (canWriteServices()) {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="category-form">
+      <h2>{{ editingId() === null ? 'New category' : 'Edit category' }}</h2>
+      <label for="name">Name</label><input id="name" formControlName="name" /><label
+        for="description"
+        >Description</label
+      ><textarea id="description" rows="3" formControlName="description"></textarea
+      ><label class="active-toggle" for="active"
+        ><input id="active" type="checkbox" formControlName="active" /> Active category</label
+      >
+      <div class="actions">
+        @if (editingId() !== null) {
+          <button type="button" (click)="cancelEdit()">Cancel edit</button>
+        }
+        <button type="submit" [disabled]="isSubmitting()">Save category</button>
+      </div>
+    </form>
+  }
+  @if (loading()) {
+    <p class="loading-state">Loading categories…</p>
+  }
+  @if (error()) {
+    <div class="warning-panel" role="alert">Categories could not be loaded.</div>
+  }
+  @if (!loading() && !error()) {
+    <div class="category-list">
+      @for (category of categories(); track category.id) {
+        <article class="category-card">
+          <div>
+            <h2>{{ category.name }}</h2>
+            <p>{{ category.description || 'No description' }}</p>
+            <span>{{ category.active ? 'Active' : 'Inactive' }}</span>
+          </div>
+          @if (canWriteServices()) {
+            <button type="button" (click)="editCategory(category)">Edit</button>
+          }
+        </article>
+      } @empty {
+        <div class="notice-panel"><h2>No service categories have been recorded</h2></div>
+      }
+    </div>
+  }
+  @if (totalPages() > 1) {
+    <nav class="pagination" aria-label="Service category pages">
+      <button type="button" (click)="previousPage()" [disabled]="page() === 0 || loading()">
+        Previous</button
+      ><span>Page {{ page() + 1 }} of {{ totalPages() }} · {{ totalElements() }} categories</span
+      ><button
+        type="button"
+        (click)="nextPage()"
+        [disabled]="page() + 1 >= totalPages() || loading()"
+      >
+        Next
+      </button>
+    </nav>
+  }
+</section>
