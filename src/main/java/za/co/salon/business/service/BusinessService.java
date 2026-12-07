@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import za.co.salon.business.dto.AddMemberRequest;
+import za.co.salon.business.dto.BusinessMembershipResponse;
 import za.co.salon.business.dto.BusinessRequest;
 import za.co.salon.business.dto.BusinessResponse;
 import za.co.salon.business.dto.MemberResponse;
@@ -76,6 +77,45 @@ public class BusinessService {
         }
 
         return toResponse(business);
+    }
+
+    /**
+     * Lists the caller's active memberships without requiring X-Business-Id.
+     * This is the discovery contract used before a tenant can be selected.
+     */
+    @Transactional(readOnly = true)
+    public List<BusinessMembershipResponse> listMyMemberships() {
+        Long userId = SecurityUtils.currentUserId();
+        List<BusinessMember> memberships =
+                memberRepository.findByUserIdAndStatus(userId, BusinessMember.Status.ACTIVE);
+
+        List<Long> businessIds = new ArrayList<>();
+        for (BusinessMember membership : memberships) {
+            businessIds.add(membership.getBusinessId());
+        }
+
+        Map<Long, Business> businessesById = new HashMap<>();
+        if (!businessIds.isEmpty()) {
+            for (Business business : businessRepository.findAllById(businessIds)) {
+                businessesById.put(business.getId(), business);
+            }
+        }
+
+        List<BusinessMembershipResponse> responses = new ArrayList<>();
+        for (BusinessMember membership : memberships) {
+            BusinessMembershipResponse response = new BusinessMembershipResponse();
+            response.setMembershipId(membership.getId());
+            response.setBusinessId(membership.getBusinessId());
+            response.setRole(membership.getRole().name());
+            response.setStatus(membership.getStatus().name());
+            response.setJoinedAt(membership.getJoinedAt());
+            Business business = businessesById.get(membership.getBusinessId());
+            if (business != null) {
+                response.setBusinessName(business.getName());
+            }
+            responses.add(response);
+        }
+        return responses;
     }
 
     @Transactional(readOnly = true)

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import za.co.salon.business.dto.AddMemberRequest;
+import za.co.salon.business.dto.BusinessMembershipResponse;
 import za.co.salon.business.dto.BusinessRequest;
 import za.co.salon.business.dto.BusinessResponse;
 import za.co.salon.business.dto.MemberResponse;
@@ -38,6 +39,15 @@ public class BusinessController {
     @PostMapping
     public ResponseEntity<BusinessResponse> createBusiness(@Valid @RequestBody BusinessRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(businessService.createBusiness(request));
+    }
+
+    /**
+     * Membership discovery intentionally has no tenant gate: the client calls it
+     * before it knows which business may be selected.
+     */
+    @GetMapping("/memberships")
+    public List<BusinessMembershipResponse> listMyMemberships() {
+        return businessService.listMyMemberships();
     }
 
     @GetMapping("/current")

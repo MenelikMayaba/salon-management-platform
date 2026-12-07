@@ -5,7 +5,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import za.co.salon.identity.dto.AuthResponse;
 import za.co.salon.identity.dto.LoginRequest;
 import za.co.salon.identity.dto.RegisterRequest;
 import za.co.salon.identity.dto.UserResponse;
@@ -43,7 +42,7 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse register(RegisterRequest request) {
+    public AuthResult register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered");
         }
@@ -60,7 +59,7 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse login(LoginRequest request) {
+    public AuthResult login(LoginRequest request) {
         Optional<User> found = userRepository.findByEmail(request.getEmail());
         if (found.isEmpty()) {
             throw invalidCredentials();
@@ -75,7 +74,7 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse refresh(String rawRefreshToken) {
+    public AuthResult refresh(String rawRefreshToken) {
         RefreshToken stored = findValidToken(rawRefreshToken);
 
         // Rotation: the old token dies here, a fresh pair is issued.
@@ -119,7 +118,7 @@ public class AuthService {
         return stored;
     }
 
-    private AuthResponse issueTokens(User user) {
+    private AuthResult issueTokens(User user) {
         String accessToken = jwtService.generateAccessToken(user.getId(), user.getEmail());
 
         String rawRefreshToken = jwtService.generateRefreshToken();
@@ -130,7 +129,7 @@ public class AuthService {
         refreshTokenRepository.save(refreshToken);
 
         UserResponse userResponse = new UserResponse(user.getId(), user.getFirstName(), user.getLastName(), user.getEmail());
-        return new AuthResponse(accessToken, rawRefreshToken, userResponse);
+        return new AuthResult(accessToken, rawRefreshToken, userResponse);
     }
 
     /**

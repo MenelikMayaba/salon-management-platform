@@ -2,6 +2,7 @@ package za.co.salon.identity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -12,19 +13,19 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.salon.support.TestApiHelper;
 
+import java.util.Arrays;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Full-stack authentication flows through the real security filter chain:
- * registration, login, refresh rotation and revocation, logout. Mirrors the
- * manual verification matrix but repeatable and self-cleaning (transactional rollback).
- */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
 class AuthFlowIntegrationTest {
+
+    private static final String REFRESH_COOKIE = "sms_refresh_token";
+    private static final String REFRESH_HEADER = "X-Refresh-Request";
 
     @Autowired
     private MockMvc mockMvc;
@@ -40,6 +41,85 @@ class AuthFlowIntegrationTest {
 
         String loginToken = api.login(email);
         assertThat(loginToken).isNotBlank();
+    }
+
+    @Test
+    void loginDoesNotExposeRefreshTokenInBodyAndSetsHttpOnlyCookie() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String email = TestApiHelper.uniqueEmail("cookie.login");
+        api.registerUser(email);
+
+        MvcResult login = loginResult(email);
+        JsonNode json = objectMapper.readTree(login.getResponse().getContentAsString());
+
+        assertThat(json.hasNonNull("accessToken")).isTrue();
+        assertThat(json.has("refreshToken")).isFalse();
+        Cookie cookie = refreshCookie(login);
+        assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.getPath()).isEqualTo("/api/v1/auth");
+        assertThat(login.getResponse().getHeader("Set-Cookie")).contains("SameSite=Strict");
+    }
+
+    @Test
+    void refreshRejectsMissingCookieOrMissingCsrfHeader() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/refresh"))
+                .andExpect(status().isUnauthorized());
+
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String email = TestApiHelper.uniqueEmail("cookie.csrf");
+        api.registerUser(email);
+        Cookie cookie = refreshCookie(loginResult(email));
+
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(cookie))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refreshRotatesCookieAndOldCookieIsRejected() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String email = TestApiHelper.uniqueEmail("cookie.refresh");
+        api.registerUser(email);
+        Cookie oldCookie = refreshCookie(loginResult(email));
+
+        MvcResult rotated = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(oldCookie)
+                        .header(REFRESH_HEADER, "true"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode json = objectMapper.readTree(rotated.getResponse().getContentAsString());
+        assertThat(json.hasNonNull("accessToken")).isTrue();
+        assertThat(json.has("refreshToken")).isFalse();
+        Cookie rotatedCookie = refreshCookie(rotated);
+        assertThat(rotatedCookie.getValue()).isNotEqualTo(oldCookie.getValue());
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(oldCookie)
+                        .header(REFRESH_HEADER, "true"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutRevokesAndClearsRefreshCookie() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String email = TestApiHelper.uniqueEmail("cookie.logout");
+        String accessToken = api.registerUser(email);
+        Cookie cookie = refreshCookie(loginResult(email));
+
+        MvcResult logout = mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .cookie(cookie)
+                        .header(REFRESH_HEADER, "true"))
+                .andExpect(status().isNoContent())
+                .andReturn();
+
+        Cookie clearedCookie = refreshCookie(logout);
+        assertThat(clearedCookie.getMaxAge()).isZero();
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(cookie)
+                        .header(REFRESH_HEADER, "true"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -63,7 +143,7 @@ class AuthFlowIntegrationTest {
 
         String body = "{\"email\":\"" + email + "\",\"password\":\"wrong-password\"}";
         mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -71,58 +151,22 @@ class AuthFlowIntegrationTest {
     void invalidRegistrationPayloadIsRejectedWith400() throws Exception {
         String body = "{\"firstName\":\"\",\"lastName\":\"\",\"email\":\"not-an-email\",\"password\":\"short\"}";
         mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
     }
 
-    @Test
-    void refreshRotatesAndOldTokenIsRejected() throws Exception {
-        TestApiHelper api = new TestApiHelper(mockMvc);
-        String email = TestApiHelper.uniqueEmail("refresh");
-        api.registerUser(email);
-
-        String refreshToken = refreshTokenFor(email);
-        String rotatedBody = "{\"refreshToken\":\"" + refreshToken + "\"}";
-
-        MvcResult rotated = mockMvc.perform(post("/api/v1/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON).content(rotatedBody))
+    private MvcResult loginResult(String email) throws Exception {
+        String body = "{\"email\":\"" + email + "\",\"password\":\"password123\"}";
+        return mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andReturn();
-
-        JsonNode json = objectMapper.readTree(rotated.getResponse().getContentAsString());
-        String newRefreshToken = json.get("refreshToken").asText();
-        assertThat(newRefreshToken).isNotEqualTo(refreshToken);
-
-        // Replaying the consumed token must fail - this is what limits token theft damage.
-        mockMvc.perform(post("/api/v1/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON).content(rotatedBody))
-                .andExpect(status().isUnauthorized());
     }
 
-    @Test
-    void logoutRevokesRefreshToken() throws Exception {
-        TestApiHelper api = new TestApiHelper(mockMvc);
-        String email = TestApiHelper.uniqueEmail("logout");
-        String accessToken = api.registerUser(email);
-        String refreshToken = refreshTokenFor(email);
-
-        String body = "{\"refreshToken\":\"" + refreshToken + "\"}";
-        mockMvc.perform(post("/api/v1/auth/logout")
-                        .header("Authorization", "Bearer " + accessToken)
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isNoContent());
-
-        mockMvc.perform(post("/api/v1/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isUnauthorized());
-    }
-
-    private String refreshTokenFor(String email) throws Exception {
-        String body = "{\"email\":\"" + email + "\",\"password\":\"password123\"}";
-        MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andReturn();
-        JsonNode json = objectMapper.readTree(login.getResponse().getContentAsString());
-        return json.get("refreshToken").asText();
+    private Cookie refreshCookie(MvcResult result) {
+        return Arrays.stream(result.getResponse().getCookies())
+                .filter(cookie -> REFRESH_COOKIE.equals(cookie.getName()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected refresh cookie in response"));
     }
 }
