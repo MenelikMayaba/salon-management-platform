@@ -39,6 +39,12 @@ public class ServiceController {
         return catalogueService.listServices(pageable);
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize("@authz.requireMembership()")
+    public ServiceResponse get(@PathVariable Long id) {
+        return catalogueService.getService(id);
+    }
+
     @PutMapping("/{id}")
     @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
     public ServiceResponse update(@PathVariable Long id, @Valid @RequestBody ServiceRequest request) {

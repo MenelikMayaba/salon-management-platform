@@ -19,6 +19,9 @@ public class PaymentRequest {
     @Positive
     private BigDecimal amount;
 
+    @Positive
+    private BigDecimal amountTendered;
+
     private String referenceNumber;
 
     @NotBlank

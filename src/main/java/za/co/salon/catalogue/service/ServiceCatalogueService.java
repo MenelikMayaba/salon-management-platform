@@ -11,6 +11,7 @@ import za.co.salon.catalogue.dto.ServiceCategoryResponse;
 import za.co.salon.catalogue.dto.ServiceRequest;
 import za.co.salon.catalogue.dto.ServiceResponse;
 import za.co.salon.catalogue.entity.ServiceCategory;
+import za.co.salon.catalogue.entity.TaxCode;
 import za.co.salon.catalogue.repository.ServiceCategoryRepository;
 import za.co.salon.catalogue.repository.ServiceRepository;
 import za.co.salon.catalogue.repository.TaxCodeRepository;
@@ -79,8 +80,16 @@ public class ServiceCatalogueService {
     public ServiceResponse createService(ServiceRequest request) {
         za.co.salon.catalogue.entity.Service service = new za.co.salon.catalogue.entity.Service();
         service.setBusinessId(businessContext.getBusinessId());
-        applyServiceRequest(service, request);
+        applyServiceRequest(service, request, true);
         return toServiceResponse(serviceRepository.save(service), categoryNameOf(service));
+    }
+
+    @Transactional(readOnly = true)
+    public ServiceResponse getService(Long id) {
+        za.co.salon.catalogue.entity.Service service =
+                serviceRepository.findByIdAndBusinessId(id, businessContext.getBusinessId())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Service not found"));
+        return toServiceResponse(service, categoryNameOf(service));
     }
 
     @Transactional(readOnly = true)
@@ -97,13 +106,20 @@ public class ServiceCatalogueService {
                 serviceRepository.findByIdAndBusinessId(id, businessContext.getBusinessId())
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Service not found"));
         authz.assertBusinessOwnership(service);
-        applyServiceRequest(service, request);
+        applyServiceRequest(service, request, false);
         return toServiceResponse(serviceRepository.save(service), categoryNameOf(service));
     }
 
-    private void applyServiceRequest(za.co.salon.catalogue.entity.Service service, ServiceRequest request) {
-        validateCategoryBelongsToBusiness(request.getCategoryId());
-        validateTaxCodeBelongsToBusiness(request.getTaxCodeId());
+    private void applyServiceRequest(za.co.salon.catalogue.entity.Service service, ServiceRequest request,
+                                     boolean rejectInactiveDependencies) {
+        ServiceCategory category = validateCategoryBelongsToBusiness(request.getCategoryId());
+        TaxCode taxCode = validateTaxCodeBelongsToBusiness(request.getTaxCodeId());
+        if (rejectInactiveDependencies && !category.isActive()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Service category is inactive");
+        }
+        if (rejectInactiveDependencies && taxCode != null && !taxCode.isActive()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Tax code is inactive");
+        }
         service.setCategoryId(request.getCategoryId());
         service.setName(request.getName());
         service.setDescription(request.getDescription());
@@ -113,21 +129,19 @@ public class ServiceCatalogueService {
         service.setActive(request.isActive());
     }
 
-    private void validateCategoryBelongsToBusiness(Long categoryId) {
-        if (categoryRepository.findByIdAndBusinessId(categoryId, businessContext.getBusinessId()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Service category does not exist in this business");
-        }
+    private ServiceCategory validateCategoryBelongsToBusiness(Long categoryId) {
+        return categoryRepository.findByIdAndBusinessId(categoryId, businessContext.getBusinessId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Service category does not exist in this business"));
     }
 
-    private void validateTaxCodeBelongsToBusiness(Long taxCodeId) {
+    private TaxCode validateTaxCodeBelongsToBusiness(Long taxCodeId) {
         if (taxCodeId == null) {
-            return;
+            return null;
         }
-        if (taxCodeRepository.findByIdAndBusinessId(taxCodeId, businessContext.getBusinessId()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Tax code does not exist in this business");
-        }
+        return taxCodeRepository.findByIdAndBusinessId(taxCodeId, businessContext.getBusinessId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Tax code does not exist in this business"));
     }
 
     /**

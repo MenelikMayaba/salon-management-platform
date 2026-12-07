@@ -21,6 +21,7 @@ import za.co.salon.catalogue.repository.EmployeeRepository;
 import za.co.salon.shared.security.BusinessAuthorizationService;
 import za.co.salon.shared.security.BusinessContext;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -84,22 +85,46 @@ public class EmployeeService {
     @Transactional
     public CommissionRuleResponse createCommissionRule(Long employeeId, CommissionRuleRequest request) {
         Employee employee = loadOwnedEmployee(employeeId);
-        rejectOverlappingActiveRule(employee.getId(), request);
+        validateEffectiveRange(request);
+        rejectOverlappingActiveRule(employee.getId(), request, null);
         CommissionRule rule = new CommissionRule();
         rule.setBusinessId(businessContext.getBusinessId());
         rule.setEmployeeId(employee.getId());
-        rule.setPercentageRate(request.getPercentageRate());
-        rule.setEffectiveFrom(request.getEffectiveFrom());
-        rule.setEffectiveTo(request.getEffectiveTo());
-        rule.setActive(request.isActive());
+        applyCommissionRuleRequest(rule, request);
         CommissionRule saved = commissionRuleRepository.save(rule);
-        java.util.Map<String, Object> values = new java.util.HashMap<>();
-        values.put("employeeId", saved.getEmployeeId());
-        values.put("percentageRate", String.valueOf(saved.getPercentageRate()));
-        values.put("effectiveFrom", String.valueOf(saved.getEffectiveFrom()));
-        values.put("active", saved.isActive());
         auditService.log(businessContext.getBusinessId(), "COMMISSION_RULE_CREATED", "CommissionRule",
-                saved.getId(), null, values);
+                saved.getId(), null, commissionAuditValuesOf(saved));
+        return toResponse(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CommissionRuleResponse> listCommissionRules(Long employeeId) {
+        Employee employee = loadOwnedEmployee(employeeId);
+        List<CommissionRule> rules = commissionRuleRepository
+                .findAllByEmployeeIdAndBusinessIdOrderByEffectiveFromDesc(
+                        employee.getId(), businessContext.getBusinessId());
+        List<CommissionRuleResponse> responses = new ArrayList<>();
+        for (CommissionRule rule : rules) {
+            responses.add(toResponse(rule));
+        }
+        return responses;
+    }
+
+    @Transactional
+    public CommissionRuleResponse updateCommissionRule(Long employeeId, Long ruleId, CommissionRuleRequest request) {
+        Employee employee = loadOwnedEmployee(employeeId);
+        CommissionRule rule = commissionRuleRepository
+                .findByIdAndEmployeeIdAndBusinessId(ruleId, employee.getId(), businessContext.getBusinessId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commission rule not found"));
+        authz.assertBusinessOwnership(rule);
+        validateEffectiveRange(request);
+        rejectOverlappingActiveRule(employee.getId(), request, rule.getId());
+
+        java.util.Map<String, Object> before = commissionAuditValuesOf(rule);
+        applyCommissionRuleRequest(rule, request);
+        CommissionRule saved = commissionRuleRepository.save(rule);
+        auditService.log(businessContext.getBusinessId(), "COMMISSION_RULE_UPDATED", "CommissionRule",
+                saved.getId(), before, commissionAuditValuesOf(saved));
         return toResponse(saved);
     }
 
@@ -141,17 +166,46 @@ public class EmployeeService {
         }
     }
 
+    private java.util.Map<String, Object> commissionAuditValuesOf(CommissionRule rule) {
+        java.util.Map<String, Object> values = new java.util.HashMap<>();
+        values.put("employeeId", rule.getEmployeeId());
+        values.put("percentageRate", String.valueOf(rule.getPercentageRate()));
+        values.put("effectiveFrom", String.valueOf(rule.getEffectiveFrom()));
+        if (rule.getEffectiveTo() != null) {
+            values.put("effectiveTo", String.valueOf(rule.getEffectiveTo()));
+        }
+        values.put("active", rule.isActive());
+        return values;
+    }
+
+    private void applyCommissionRuleRequest(CommissionRule rule, CommissionRuleRequest request) {
+        rule.setPercentageRate(request.getPercentageRate());
+        rule.setEffectiveFrom(request.getEffectiveFrom());
+        rule.setEffectiveTo(request.getEffectiveTo());
+        rule.setActive(request.isActive());
+    }
+
+    private void validateEffectiveRange(CommissionRuleRequest request) {
+        if (request.getEffectiveTo() != null && request.getEffectiveTo().isBefore(request.getEffectiveFrom())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Commission rule effectiveTo cannot be before effectiveFrom");
+        }
+    }
+
     /**
      * Overlap rule: two ranges overlap when each starts before the other ends.
      * A null effectiveTo is open-ended, treated as "never ends". Only ACTIVE
      * rules participate - a deactivated rule imposes no constraint.
      */
-    private void rejectOverlappingActiveRule(Long employeeId, CommissionRuleRequest request) {
+    private void rejectOverlappingActiveRule(Long employeeId, CommissionRuleRequest request, Long excludedRuleId) {
         if (!request.isActive()) {
             return;
         }
         List<CommissionRule> existingRules = commissionRuleRepository.findAllByEmployeeIdAndActiveTrue(employeeId);
         for (CommissionRule existing : existingRules) {
+            if (excludedRuleId != null && excludedRuleId.equals(existing.getId())) {
+                continue;
+            }
             if (rangesOverlap(existing.getEffectiveFrom(), existing.getEffectiveTo(),
                     request.getEffectiveFrom(), request.getEffectiveTo())) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,

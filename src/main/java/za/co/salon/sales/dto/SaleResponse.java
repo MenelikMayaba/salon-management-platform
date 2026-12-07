@@ -19,6 +19,12 @@ public class SaleResponse {
     private BigDecimal discountAmount;
     private BigDecimal taxAmount;
     private BigDecimal totalAmount;
+    private Instant createdAt;
     private Instant completedAt;
+    private BigDecimal paidAmount = BigDecimal.ZERO;
+    private BigDecimal refundedAmount = BigDecimal.ZERO;
+    private BigDecimal outstandingAmount = BigDecimal.ZERO;
     private List<SaleItemResponse> items;
+    private List<PaymentResponse> payments;
+    private List<RefundHistoryResponse> refunds;
 }

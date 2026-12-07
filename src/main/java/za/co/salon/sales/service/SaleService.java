@@ -1,14 +1,19 @@
 package za.co.salon.sales.service;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import za.co.salon.catalogue.entity.Customer;
+import za.co.salon.catalogue.entity.Employee;
 import za.co.salon.catalogue.entity.Product;
 import za.co.salon.business.entity.Business;
 import za.co.salon.catalogue.entity.TaxCode;
+import za.co.salon.catalogue.repository.CustomerRepository;
+import za.co.salon.catalogue.repository.EmployeeRepository;
 import za.co.salon.catalogue.repository.ProductRepository;
 import za.co.salon.catalogue.repository.ServiceRepository;
 import za.co.salon.catalogue.repository.TaxCodeRepository;
@@ -42,6 +47,7 @@ import za.co.salon.inventory.repository.InventoryMovementRepository;
 import za.co.salon.inventory.service.InventoryService;
 import za.co.salon.employee.service.CommissionLifecycleService;
 import za.co.salon.sales.spi.CommissionService;
+import za.co.salon.sales.dto.RefundHistoryResponse;
 import za.co.salon.sales.dto.RefundRequest;
 import za.co.salon.sales.dto.RefundResponse;
 import za.co.salon.sales.entity.Refund;
@@ -83,6 +89,8 @@ public class SaleService {
     private final BusinessRepository businessRepository;
     private final ServiceRepository serviceRepository;
     private final ProductRepository productRepository;
+    private final CustomerRepository customerRepository;
+    private final EmployeeRepository employeeRepository;
     private final TaxCodeRepository taxCodeRepository;
     private final BusinessAuthorizationService authz;
     private final BusinessContext businessContext;
@@ -104,6 +112,8 @@ public class SaleService {
                        BusinessRepository businessRepository,
                        ServiceRepository serviceRepository,
                        ProductRepository productRepository,
+                       CustomerRepository customerRepository,
+                       EmployeeRepository employeeRepository,
                        TaxCodeRepository taxCodeRepository,
                        BusinessAuthorizationService authz,
                        BusinessContext businessContext) {
@@ -124,6 +134,8 @@ public class SaleService {
         this.businessRepository = businessRepository;
         this.serviceRepository = serviceRepository;
         this.productRepository = productRepository;
+        this.customerRepository = customerRepository;
+        this.employeeRepository = employeeRepository;
         this.taxCodeRepository = taxCodeRepository;
         this.authz = authz;
         this.businessContext = businessContext;
@@ -134,6 +146,7 @@ public class SaleService {
         Long businessId = businessContext.getBusinessId();
         Sale sale = new Sale();
         sale.setBusinessId(businessId);
+        validateCustomer(businessId, request.getCustomerId());
         sale.setCustomerId(request.getCustomerId());
         sale.setCreatedBy(SecurityUtils.currentUserId());
 
@@ -160,7 +173,7 @@ public class SaleService {
             item.setSaleId(sale.getId());
             saleItemRepository.save(item);
         }
-        return toResponse(sale, items);
+        return toDetailResponse(sale, items, new ArrayList<>(), new ArrayList<>());
     }
 
 
@@ -189,12 +202,7 @@ public class SaleService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Cannot take payment on a " + sale.getStatus() + " sale");
         }
-        BigDecimal paidSoFar = BigDecimal.ZERO;
-        for (Payment payment : paymentRepository.findAllBySaleId(saleId)) {
-            if (payment.getStatus() == Payment.Status.SUCCESS) {
-                paidSoFar = paidSoFar.add(payment.getAmount());
-            }
-        }
+        BigDecimal paidSoFar = sumSuccessfulPayments(paymentRepository.findAllBySaleId(saleId));
         BigDecimal outstanding = sale.getTotalAmount().subtract(paidSoFar);
         if (request.getAmount().compareTo(outstanding) > 0) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -204,8 +212,10 @@ public class SaleService {
         Payment payment = new Payment();
         payment.setBusinessId(businessId);
         payment.setSaleId(sale.getId());
-        payment.setPaymentMethod(parsePaymentMethod(request.getPaymentMethod()));
+        Payment.Method paymentMethod = parsePaymentMethod(request.getPaymentMethod());
+        payment.setPaymentMethod(paymentMethod);
         payment.setAmount(request.getAmount());
+        applyTenderedAmount(payment, paymentMethod, request.getAmountTendered());
         payment.setReferenceNumber(request.getReferenceNumber());
         payment.setIdempotencyKey(request.getIdempotencyKey());
         payment.setStatus(Payment.Status.SUCCESS);
@@ -219,6 +229,26 @@ public class SaleService {
                     .map(this::toPaymentResponse)
                     .orElseThrow(() -> duplicateKey);
         }
+    }
+
+    /**
+     * Amount tendered is evidence about the cash exchange, while amount is the
+     * amount applied to the sale. Change is always computed server-side; clients
+     * never submit change directly. Exact-payment omission remains backward compatible.
+     */
+    private void applyTenderedAmount(Payment payment, Payment.Method paymentMethod, BigDecimal requestedTendered) {
+        BigDecimal amount = payment.getAmount();
+        BigDecimal tendered = requestedTendered == null ? amount : requestedTendered;
+        if (paymentMethod == Payment.Method.CASH && tendered.compareTo(amount) < 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Cash tendered cannot be less than the payment amount");
+        }
+        if (paymentMethod != Payment.Method.CASH && tendered.compareTo(amount) != 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Non-cash tendered amount must equal the payment amount");
+        }
+        payment.setAmountTendered(scale(tendered));
+        payment.setChangeAmount(scale(tendered.subtract(amount)));
     }
 
     private Payment.Method parsePaymentMethod(String value) {
@@ -235,6 +265,8 @@ public class SaleService {
         response.setId(payment.getId());
         response.setPaymentMethod(payment.getPaymentMethod().name());
         response.setAmount(payment.getAmount());
+        response.setAmountTendered(payment.getAmountTendered());
+        response.setChangeAmount(payment.getChangeAmount());
         response.setStatus(payment.getStatus().name());
         response.setReferenceNumber(payment.getReferenceNumber());
         response.setIdempotencyKey(payment.getIdempotencyKey());
@@ -308,7 +340,9 @@ public class SaleService {
         postRecognitionEntry(sale, items, completionInstant);
         postCollectionEntry(sale, completionInstant);
         postCogsEntry(sale, costByProduct, completionInstant);
-        return toResponse(sale, items);
+        return toDetailResponse(sale, items,
+                paymentRepository.findAllBySaleIdOrderByReceivedAtAsc(saleId),
+                refundRepository.findAllBySaleIdOrderByRefundedAtAsc(saleId));
     }
 
     /**
@@ -325,7 +359,9 @@ public class SaleService {
         }
         sale.setStatus(Sale.Status.VOIDED);
         saleRepository.save(sale);
-        return toResponse(sale, saleItemRepository.findAllBySaleId(saleId));
+        return toDetailResponse(sale, saleItemRepository.findAllBySaleId(saleId),
+                paymentRepository.findAllBySaleIdOrderByReceivedAtAsc(saleId),
+                refundRepository.findAllBySaleIdOrderByRefundedAtAsc(saleId));
     }
 
     /**
@@ -350,15 +386,13 @@ public class SaleService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Refund amount must be positive");
         }
-        BigDecimal alreadyRefunded = BigDecimal.ZERO;
-        for (Refund existing : refundRepository.findAllBySaleId(saleId)) {
-            alreadyRefunded = alreadyRefunded.add(existing.getAmount());
-        }
+        BigDecimal alreadyRefunded = sumRefunds(refundRepository.findAllBySaleId(saleId));
         BigDecimal cumulative = alreadyRefunded.add(amount);
         if (cumulative.compareTo(sale.getTotalAmount()) > 0) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Refund exceeds the sale total: already refunded " + alreadyRefunded);
         }
+        assertRefundWithinReceivedMoney(sale, cumulative, alreadyRefunded);
 
         Refund refund = new Refund();
         refund.setBusinessId(sale.getBusinessId());
@@ -402,6 +436,27 @@ public class SaleService {
         saleRepository.save(sale);
         return new RefundResponse(refund.getId(), saleId, refund.getAmount(), refund.getReason(),
                 refund.getStatus().name(), sale.getStatus().name());
+    }
+
+    /**
+     * A refund payment is real money leaving the business. It is safe only when
+     * the sale is fully settled and cumulative refunds stay within money received.
+     * Unpaid-sale credit adjustment requires a separate allocation/credit-memo design.
+     */
+    private void assertRefundWithinReceivedMoney(Sale sale, BigDecimal cumulativeRefund,
+                                                 BigDecimal alreadyRefunded) {
+        BigDecimal successfulPayments = sumSuccessfulPayments(paymentRepository.findAllBySaleId(sale.getId()));
+        BigDecimal outstandingBeforeRefund = sale.getTotalAmount().subtract(successfulPayments);
+        if (outstandingBeforeRefund.compareTo(BigDecimal.ZERO) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Cannot issue a refund while the sale has outstanding balance "
+                            + outstandingBeforeRefund + "; unpaid-sale credit adjustment is not implemented");
+        }
+        if (cumulativeRefund.compareTo(successfulPayments) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Refund exceeds successful payments received: received " + successfulPayments
+                            + ", already refunded " + alreadyRefunded);
+        }
     }
 
     /**
@@ -578,14 +633,53 @@ public class SaleService {
     @Transactional(readOnly = true)
     public SaleResponse getById(Long id) {
         Sale sale = loadOwned(id);
-        return toResponse(sale, saleItemRepository.findAllBySaleId(sale.getId()));
+        return toDetailResponse(sale,
+                saleItemRepository.findAllBySaleId(sale.getId()),
+                paymentRepository.findAllBySaleIdOrderByReceivedAtAsc(sale.getId()),
+                refundRepository.findAllBySaleIdOrderByRefundedAtAsc(sale.getId()));
     }
 
     @Transactional(readOnly = true)
     public Page<SaleResponse> list(Pageable pageable) {
-        // List view stays flat (no items) so query count cannot scale with rows.
-        return saleRepository.findAllByBusinessId(businessContext.getBusinessId(), pageable)
-                .map(sale -> toResponse(sale, null));
+        Long businessId = businessContext.getBusinessId();
+        Page<Sale> sales = saleRepository.findAllByBusinessId(businessId, pageable);
+        List<Long> saleIds = new ArrayList<>();
+        for (Sale sale : sales.getContent()) {
+            saleIds.add(sale.getId());
+        }
+        java.util.Map<Long, BigDecimal> paidBySaleId = paymentTotalsBySaleId(businessId, saleIds);
+        java.util.Map<Long, BigDecimal> refundedBySaleId = refundTotalsBySaleId(businessId, saleIds);
+        // List view stays flat (no items/payment/refund history), while money summaries
+        // are loaded through two grouped queries for the whole page rather than per row.
+        List<SaleResponse> responses = new ArrayList<>();
+        for (Sale sale : sales.getContent()) {
+            BigDecimal paidAmount = paidBySaleId.getOrDefault(sale.getId(), BigDecimal.ZERO);
+            BigDecimal refundedAmount = refundedBySaleId.getOrDefault(sale.getId(), BigDecimal.ZERO);
+            responses.add(toSummaryResponse(sale, paidAmount, refundedAmount));
+        }
+        return new PageImpl<>(responses, pageable, sales.getTotalElements());
+    }
+
+    private java.util.Map<Long, BigDecimal> paymentTotalsBySaleId(Long businessId, List<Long> saleIds) {
+        java.util.Map<Long, BigDecimal> totals = new java.util.HashMap<>();
+        if (saleIds.isEmpty()) {
+            return totals;
+        }
+        for (Object[] row : paymentRepository.sumSuccessfulBySaleIds(businessId, saleIds)) {
+            totals.put((Long) row[0], row[1] == null ? BigDecimal.ZERO : (BigDecimal) row[1]);
+        }
+        return totals;
+    }
+
+    private java.util.Map<Long, BigDecimal> refundTotalsBySaleId(Long businessId, List<Long> saleIds) {
+        java.util.Map<Long, BigDecimal> totals = new java.util.HashMap<>();
+        if (saleIds.isEmpty()) {
+            return totals;
+        }
+        for (Object[] row : refundRepository.sumBySaleIds(businessId, saleIds)) {
+            totals.put((Long) row[0], row[1] == null ? BigDecimal.ZERO : (BigDecimal) row[1]);
+        }
+        return totals;
     }
 
     /**
@@ -601,6 +695,7 @@ public class SaleService {
         SaleItem item = new SaleItem();
         item.setBusinessId(businessId);
         item.setItemType(itemType);
+        validateEmployee(businessId, request.getEmployeeId());
         item.setEmployeeId(request.getEmployeeId());
         item.setQuantity(request.getQuantity());
         item.setDiscountAmount(request.getDiscountAmount() == null
@@ -612,6 +707,10 @@ public class SaleService {
                     serviceRepository.findByIdAndBusinessId(request.getServiceId(), businessId)
                             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                                     "Service does not exist in this business"));
+            if (!service.isActive()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Inactive services cannot be added to a sale");
+            }
             item.setServiceId(service.getId());
             item.setDescriptionSnapshot(service.getName());
             item.setUnitPrice(service.getPrice());
@@ -620,17 +719,65 @@ public class SaleService {
             Product product = productRepository.findByIdAndBusinessId(request.getProductId(), businessId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                             "Product does not exist in this business"));
+            if (!product.isActive()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Inactive products cannot be added to a sale");
+            }
             item.setProductId(product.getId());
             item.setDescriptionSnapshot(product.getName());
             item.setUnitPrice(product.getSellingPrice());
             taxCodeId = product.getTaxCodeId();
         }
 
+        validateDiscount(item);
         BigDecimal base = item.getQuantity().multiply(item.getUnitPrice()).subtract(item.getDiscountAmount());
         BigDecimal taxAmount = extractIncludedVat(businessId, taxCodeId, base);
         item.setTaxAmount(taxAmount);
         item.setLineTotal(scale(base));
         return item;
+    }
+
+
+    private void validateCustomer(Long businessId, Long customerId) {
+        if (customerId == null) {
+            return;
+        }
+        java.util.Optional<Customer> customer = customerRepository.findByIdAndBusinessId(customerId, businessId);
+        if (customer.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Customer does not exist in this business");
+        }
+        if (!customer.get().isActive()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Only active customers can be assigned to sale drafts");
+        }
+    }
+
+    private void validateEmployee(Long businessId, Long employeeId) {
+        if (employeeId == null) {
+            return;
+        }
+        java.util.Optional<Employee> employee = employeeRepository.findByIdAndBusinessId(employeeId, businessId);
+        if (employee.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Employee does not exist in this business");
+        }
+        if (employee.get().getEmploymentStatus() != Employee.EmploymentStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Only active employees can be assigned to sale items");
+        }
+    }
+
+    private void validateDiscount(SaleItem item) {
+        if (item.getDiscountAmount().compareTo(BigDecimal.ZERO) < 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Discount amount cannot be negative");
+        }
+        BigDecimal gross = item.getQuantity().multiply(item.getUnitPrice());
+        if (item.getDiscountAmount().compareTo(gross) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Discount amount cannot exceed the line gross amount");
+        }
     }
 
     private void validateItemShape(SaleItem.ItemType itemType, SaleItemRequest request) {
@@ -701,7 +848,34 @@ public class SaleService {
         return value.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
     }
 
-    private SaleResponse toResponse(Sale sale, List<SaleItem> items) {
+    private SaleResponse toDetailResponse(Sale sale, List<SaleItem> items,
+                                          List<Payment> payments, List<Refund> refunds) {
+        SaleResponse response = toSummaryResponse(sale,
+                sumSuccessfulPayments(payments),
+                sumRefunds(refunds));
+        if (items != null) {
+            List<SaleItemResponse> itemResponses = new ArrayList<>();
+            for (SaleItem item : items) {
+                itemResponses.add(toItemResponse(item));
+            }
+            response.setItems(itemResponses);
+        }
+
+        List<PaymentResponse> paymentResponses = new ArrayList<>();
+        for (Payment payment : payments) {
+            paymentResponses.add(toPaymentResponse(payment));
+        }
+        response.setPayments(paymentResponses);
+
+        List<RefundHistoryResponse> refundResponses = new ArrayList<>();
+        for (Refund refund : refunds) {
+            refundResponses.add(toRefundHistoryResponse(refund));
+        }
+        response.setRefunds(refundResponses);
+        return response;
+    }
+
+    private SaleResponse toSummaryResponse(Sale sale, BigDecimal paidAmount, BigDecimal refundedAmount) {
         SaleResponse response = new SaleResponse();
         response.setId(sale.getId());
         response.setCustomerId(sale.getCustomerId());
@@ -711,14 +885,51 @@ public class SaleService {
         response.setDiscountAmount(sale.getDiscountAmount());
         response.setTaxAmount(sale.getTaxAmount());
         response.setTotalAmount(sale.getTotalAmount());
+        response.setCreatedAt(sale.getCreatedAt());
         response.setCompletedAt(sale.getCompletedAt());
-        if (items != null) {
-            List<SaleItemResponse> itemResponses = new ArrayList<>();
-            for (SaleItem item : items) {
-                itemResponses.add(toItemResponse(item));
+        response.setPaidAmount(scale(paidAmount));
+        response.setRefundedAmount(scale(refundedAmount));
+        response.setOutstandingAmount(scale(outstandingAmount(sale, paidAmount)));
+        return response;
+    }
+
+    private BigDecimal sumSuccessfulPayments(List<Payment> payments) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Payment payment : payments) {
+            if (payment.getStatus() == Payment.Status.SUCCESS) {
+                total = total.add(payment.getAmount());
             }
-            response.setItems(itemResponses);
         }
+        return total;
+    }
+
+    private BigDecimal sumRefunds(List<Refund> refunds) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Refund refund : refunds) {
+            total = total.add(refund.getAmount());
+        }
+        return total;
+    }
+
+    private BigDecimal outstandingAmount(Sale sale, BigDecimal paidAmount) {
+        if (sale.getStatus() == Sale.Status.VOIDED || sale.getStatus() == Sale.Status.REFUNDED) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal outstanding = sale.getTotalAmount().subtract(paidAmount);
+        if (outstanding.compareTo(BigDecimal.ZERO) < 0) {
+            return BigDecimal.ZERO;
+        }
+        return outstanding;
+    }
+
+    private RefundHistoryResponse toRefundHistoryResponse(Refund refund) {
+        RefundHistoryResponse response = new RefundHistoryResponse();
+        response.setId(refund.getId());
+        response.setAmount(refund.getAmount());
+        response.setReason(refund.getReason());
+        response.setPaymentMethod(refund.getPaymentMethod());
+        response.setStatus(refund.getStatus().name());
+        response.setRefundedAt(refund.getRefundedAt());
         return response;
     }
 

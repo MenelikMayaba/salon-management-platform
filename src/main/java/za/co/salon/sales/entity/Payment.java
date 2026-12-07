@@ -58,6 +58,12 @@ public class Payment implements BusinessScoped {
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal amount;
 
+    @Column(precision = 19, scale = 4)
+    private BigDecimal amountTendered;
+
+    @Column(precision = 19, scale = 4)
+    private BigDecimal changeAmount;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)

@@ -15,6 +15,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
  * Closes the audit-coverage gap: employee CRUD and commission-rule changes are
@@ -76,6 +77,30 @@ class AuditGapIntegrationTest {
     }
 
     @Test
+    void commissionRuleUpdateIsAudited() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("audit.rule.update"));
+        long businessId = api.createBusiness(token, "Audit Rule Update Salon");
+        long employeeId = createEmployee(token);
+        long ruleId = createCommissionRule(token, employeeId);
+
+        MvcResult result = mockMvc.perform(put("/api/v1/employees/" + employeeId + "/commission-rules/" + ruleId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"percentageRate\":0.2000,\"effectiveFrom\":\"2025-01-01\",\"active\":true}"))
+                .andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+
+        List<AuditLog> rows = auditLogRepository
+                .findAllByBusinessIdAndActionOrderByCreatedAtDesc(businessId, "COMMISSION_RULE_UPDATED");
+        assertThat(rows).as("commission-rule update writes an audit row").hasSize(1);
+        AuditLog row = rows.get(0);
+        assertThat(row.getEntityType()).isEqualTo("CommissionRule");
+        assertThat(row.getOldValues()).containsEntry("percentageRate", "0.1500");
+        assertThat(row.getNewValues()).containsEntry("percentageRate", "0.2000");
+    }
+
+    @Test
     void responsesCarryTheTraceIdHeader() throws Exception {
         TestApiHelper api = new TestApiHelper(mockMvc);
         String token = api.registerUser(TestApiHelper.uniqueEmail("audit.trace"));
@@ -93,6 +118,16 @@ class AuditGapIntegrationTest {
                 .isEqualTo("trace-test-fixed-id");
     }
 
+    private long createCommissionRule(String token, long employeeId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/employees/" + employeeId + "/commission-rules")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"percentageRate\":0.1500,\"effectiveFrom\":\"2025-01-01\",\"active\":true}"))
+                .andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(201);
+        return extractId(result.getResponse().getContentAsString());
+    }
+
     private long createEmployee(String token) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/employees")
                         .header("Authorization", "Bearer " + token)
@@ -100,7 +135,10 @@ class AuditGapIntegrationTest {
                         .content("{\"firstName\":\"Rule\",\"lastName\":\"Target\""
                                 + ",\"employmentStatus\":\"ACTIVE\",\"employmentStartDate\":\"2025-01-15\"}"))
                 .andReturn();
-        String json = result.getResponse().getContentAsString();
+        return extractId(result.getResponse().getContentAsString());
+    }
+
+    private long extractId(String json) {
         int index = json.indexOf("\"id\":");
         int start = index + 5;
         int end = start;

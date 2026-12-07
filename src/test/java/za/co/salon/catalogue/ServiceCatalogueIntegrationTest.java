@@ -172,11 +172,133 @@ class ServiceCatalogueIntegrationTest {
     }
 
     @Test
+    void serviceDetailReturnsTenantScopedService() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("svc.detail"));
+        api.createBusiness(token, "Detail Salon");
+        long categoryId = createCategory(token, "DetailCat");
+        long serviceId = createServiceAndReturnId(token, categoryId, "Detail Cut");
+
+        MvcResult detail = mockMvc.perform(get("/api/v1/services/" + serviceId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        String body = detail.getResponse().getContentAsString();
+        assertThat(body).contains("Detail Cut");
+        assertThat(body).contains("\"categoryName\":\"DetailCat\"");
+    }
+
+    @Test
+    void crossTenantServiceDetailIsNotExposed() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String tokenA = api.registerUser(TestApiHelper.uniqueEmail("svc.detail.a"));
+        api.createBusiness(tokenA, "Detail A");
+        long categoryId = createCategory(tokenA, "DetailAcat");
+        long serviceId = createServiceAndReturnId(tokenA, categoryId, "Tenant A Service");
+
+        String tokenB = api.registerUser(TestApiHelper.uniqueEmail("svc.detail.b"));
+        api.createBusiness(tokenB, "Detail B");
+
+        MvcResult result = mockMvc.perform(get("/api/v1/services/" + serviceId)
+                        .header("Authorization", "Bearer " + tokenB))
+                .andReturn();
+        assertThat(result.getResponse().getStatus()).isIn(403, 404);
+    }
+
+    @Test
+    void inactiveCategoryAndTaxCodeAreRejectedOnCreateOnly() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("svc.inactive"));
+        api.createBusiness(token, "Inactive Salon");
+        long categoryId = createCategory(token, "InactiveCat");
+        mockMvc.perform(put("/api/v1/service-categories/" + categoryId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"InactiveCat\",\"active\":false}"))
+                .andExpect(status().isOk());
+
+        MvcResult categoryResult = mockMvc.perform(post("/api/v1/services")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId
+                                + ",\"name\":\"Inactive category service\",\"durationMinutes\":30,\"price\":100.0000}"))
+                .andReturn();
+        assertThat(categoryResult.getResponse().getStatus()).isEqualTo(422);
+
+        long activeCategoryId = createCategory(token, "ActiveCat");
+        MvcResult tax = mockMvc.perform(post("/api/v1/tax-codes")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Inactive VAT\",\"rate\":15.0000,\"taxType\":\"VAT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long taxId = extractId(tax.getResponse().getContentAsString());
+        mockMvc.perform(put("/api/v1/tax-codes/" + taxId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Inactive VAT\",\"rate\":15.0000,\"taxType\":\"VAT\",\"active\":false}"))
+                .andExpect(status().isOk());
+
+        MvcResult taxResult = mockMvc.perform(post("/api/v1/services")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + activeCategoryId
+                                + ",\"name\":\"Inactive tax service\",\"durationMinutes\":30,\"price\":100.0000"
+                                + ",\"taxCodeId\":" + taxId + "}"))
+                .andReturn();
+        assertThat(taxResult.getResponse().getStatus()).isEqualTo(422);
+    }
+
+    @Test
+    void inactiveDependenciesDoNotBlockUpdateOfHistoricalService() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("svc.historical"));
+        api.createBusiness(token, "Historical Salon");
+        long categoryId = createCategory(token, "HistoricalCat");
+        MvcResult tax = mockMvc.perform(post("/api/v1/tax-codes")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Historical VAT\",\"rate\":15.0000,\"taxType\":\"VAT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long taxId = extractId(tax.getResponse().getContentAsString());
+        MvcResult created = mockMvc.perform(post("/api/v1/services")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId
+                                + ",\"name\":\"Historical service\",\"durationMinutes\":30,\"price\":100.0000"
+                                + ",\"taxCodeId\":" + taxId + "}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long serviceId = extractId(created.getResponse().getContentAsString());
+
+        mockMvc.perform(put("/api/v1/service-categories/" + categoryId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"HistoricalCat\",\"active\":false}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/tax-codes/" + taxId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Historical VAT\",\"rate\":15.0000,\"taxType\":\"VAT\",\"active\":false}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/v1/services/" + serviceId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId
+                                + ",\"name\":\"Historical service updated\",\"durationMinutes\":45,\"price\":120.0000"
+                                + ",\"taxCodeId\":" + taxId + ",\"active\":true}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void roleGatesAreEnforced() throws Exception {
         TestApiHelper api = new TestApiHelper(mockMvc);
         String ownerToken = api.registerUser(TestApiHelper.uniqueEmail("svc.role.owner"));
         api.createBusiness(ownerToken, "Role Salon");
         long categoryId = createCategory(ownerToken, "RoleCat");
+        long serviceId = createServiceAndReturnId(ownerToken, categoryId, "Role Cut");
         String receptionistEmail = TestApiHelper.uniqueEmail("svc.role.rec");
         String receptionistToken = api.registerUser(receptionistEmail);
         api.addMember(ownerToken, receptionistEmail, "RECEPTIONIST");
@@ -190,6 +312,9 @@ class ServiceCatalogueIntegrationTest {
 
         // Any active member may READ the catalogue.
         mockMvc.perform(get("/api/v1/services")
+                        .header("Authorization", "Bearer " + receptionistToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/services/" + serviceId)
                         .header("Authorization", "Bearer " + receptionistToken))
                 .andExpect(status().isOk());
     }
@@ -219,6 +344,17 @@ class ServiceCatalogueIntegrationTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"" + name + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return extractId(result.getResponse().getContentAsString());
+    }
+
+    private long createServiceAndReturnId(String token, long categoryId, String name) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/services")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId
+                                + ",\"name\":\"" + name + "\",\"durationMinutes\":30,\"price\":100.0000}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         return extractId(result.getResponse().getContentAsString());

@@ -19,9 +19,11 @@ import za.co.salon.catalogue.dto.EmployeeRequest;
 import za.co.salon.catalogue.dto.EmployeeResponse;
 import za.co.salon.catalogue.service.EmployeeService;
 
+import java.util.List;
+
 /**
- * Employees and nested commission rules. Writes are OWNER/MANAGER per the
- * endpoint matrix; reads are open to any active member.
+ * Employees and nested commission rules. Employee reads are open to any active
+ * member; employee writes and commission-rule management are OWNER/MANAGER.
  */
 @RestController
 @RequestMapping("/api/v1/employees")
@@ -56,5 +58,19 @@ public class EmployeeController {
     public ResponseEntity<CommissionRuleResponse> createCommissionRule(@PathVariable Long id,
                                                                        @Valid @RequestBody CommissionRuleRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(employeeService.createCommissionRule(id, request));
+    }
+
+    @GetMapping("/{id}/commission-rules")
+    @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
+    public List<CommissionRuleResponse> listCommissionRules(@PathVariable Long id) {
+        return employeeService.listCommissionRules(id);
+    }
+
+    @PutMapping("/{id}/commission-rules/{ruleId}")
+    @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
+    public CommissionRuleResponse updateCommissionRule(@PathVariable Long id,
+                                                       @PathVariable Long ruleId,
+                                                       @Valid @RequestBody CommissionRuleRequest request) {
+        return employeeService.updateCommissionRule(id, ruleId, request);
     }
 }

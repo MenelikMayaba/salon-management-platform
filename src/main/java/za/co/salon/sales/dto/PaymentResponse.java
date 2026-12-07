@@ -13,6 +13,8 @@ public class PaymentResponse {
     private Long id;
     private String paymentMethod;
     private BigDecimal amount;
+    private BigDecimal amountTendered;
+    private BigDecimal changeAmount;
     private String status;
     private String referenceNumber;
     private String idempotencyKey;
