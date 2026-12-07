@@ -1,0 +1,83 @@
+<main class="auth-page">
+  <section class="auth-panel wide" aria-labelledby="setup-title">
+    <p class="eyebrow">First business</p>
+    <h1 id="setup-title">Create your business</h1>
+    <p class="intro">This business becomes the active workspace for sales, inventory, and accounting.</p>
+
+    @if (errorMessage()) {
+      <div class="form-error" role="alert">{{ errorMessage() }}</div>
+    }
+
+    <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+      <div class="field">
+        <label for="name">Business name</label>
+        <input id="name" type="text" formControlName="name" autocomplete="organization" required>
+        @if (form.controls.name.touched && form.controls.name.hasError('required')) {
+          <p class="field-error">Enter the business name.</p>
+        }
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="registrationNumber">Registration number <span class="optional">optional</span></label>
+          <input id="registrationNumber" type="text" formControlName="registrationNumber">
+        </div>
+        <div class="field">
+          <label for="phoneNumber">Phone number <span class="optional">optional</span></label>
+          <input id="phoneNumber" type="tel" formControlName="phoneNumber" autocomplete="tel">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="email">Business email <span class="optional">optional</span></label>
+        <input id="email" type="email" formControlName="email" autocomplete="email">
+        @if (form.controls.email.touched && form.controls.email.hasError('email')) {
+          <p class="field-error">Enter a valid email address.</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="addressLine1">Address line 1</label>
+        <input id="addressLine1" type="text" formControlName="addressLine1" autocomplete="address-line1" required>
+        @if (form.controls.addressLine1.touched && form.controls.addressLine1.hasError('required')) {
+          <p class="field-error">Enter the street address.</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="addressLine2">Address line 2 <span class="optional">optional</span></label>
+        <input id="addressLine2" type="text" formControlName="addressLine2" autocomplete="address-line2">
+      </div>
+
+      <div class="form-grid three">
+        <div class="field">
+          <label for="city">City</label>
+          <input id="city" type="text" formControlName="city" autocomplete="address-level2" required>
+          @if (form.controls.city.touched && form.controls.city.hasError('required')) {
+            <p class="field-error">Enter the city.</p>
+          }
+        </div>
+        <div class="field">
+          <label for="province">Province</label>
+          <input id="province" type="text" formControlName="province" autocomplete="address-level1" required>
+          @if (form.controls.province.touched && form.controls.province.hasError('required')) {
+            <p class="field-error">Enter the province.</p>
+          }
+        </div>
+        <div class="field">
+          <label for="postalCode">Postal code <span class="optional">optional</span></label>
+          <input id="postalCode" type="text" formControlName="postalCode" autocomplete="postal-code">
+        </div>
+      </div>
+
+      <label class="checkbox-field" for="vatRegistered">
+        <input id="vatRegistered" type="checkbox" formControlName="vatRegistered">
+        Registered for VAT
+      </label>
+
+      <button type="submit" class="primary-button" [disabled]="isSubmitting()">
+        {{ isSubmitting() ? 'Creating business…' : 'Create business' }}
+      </button>
+    </form>
+  </section>
+</main>

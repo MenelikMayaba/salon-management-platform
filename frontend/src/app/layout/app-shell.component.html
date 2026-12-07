@@ -1,0 +1,105 @@
+<button type="button" class="skip-link" (click)="skipToMainContent()">Skip to main content</button>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand-block">
+      <a class="brand" routerLink="/dashboard">Salon Management</a>
+      @if (activeBusinessName(); as businessName) {
+        <p class="business-name">{{ businessName }}</p>
+      } @else if (businessLoadFailed()) {
+        <p class="business-name muted">Business unavailable</p>
+      }
+
+      @if (businessContext.memberships().length > 1) {
+        <div class="business-selector-field">
+          <label for="business-selector">Business</label>
+          <select id="business-selector" [value]="businessContext.selectedBusinessId()" (change)="onBusinessSelected($event)">
+            @for (membership of businessContext.memberships(); track membership.membershipId) {
+              <option [value]="membership.businessId">{{ membership.businessName }}</option>
+            }
+          </select>
+        </div>
+      }
+
+      @if (businessContext.memberships().length === 0) {
+        <a class="setup-link" routerLink="/setup/business">Create your first business</a>
+      }
+    </div>
+
+    <nav class="primary-navigation" aria-label="Primary navigation">
+      @for (group of navigationGroups(); track group.section) {
+        <section class="navigation-group" [attr.aria-labelledby]="'nav-' + group.section">
+          <h2 [id]="'nav-' + group.section">{{ group.section }}</h2>
+          @for (item of group.items; track item.id) {
+            <a [routerLink]="item.path" routerLinkActive="active">{{ item.title }}</a>
+          }
+        </section>
+      }
+    </nav>
+  </aside>
+
+  <div class="shell-body">
+    <header class="topbar">
+      <div class="topbar-leading">
+        <button
+          type="button"
+          class="mobile-menu-button"
+          aria-label="Open navigation menu"
+          aria-controls="mobile-navigation-drawer"
+          [attr.aria-expanded]="mobileMenuOpen()"
+          (click)="toggleMobileMenu()">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+        <div class="topbar-user">
+          <p class="user-name">{{ user()?.firstName }} {{ user()?.lastName }}</p>
+          <p class="user-email">{{ user()?.email }}</p>
+        </div>
+      </div>
+      <button type="button" class="secondary-button" (click)="logout()">Log out</button>
+    </header>
+
+    <main id="main-content" class="main-content" tabindex="-1">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+@if (mobileMenuOpen()) {
+  <div class="mobile-drawer-layer">
+    <button type="button" class="mobile-drawer-backdrop" aria-label="Close navigation menu" (click)="closeMobileMenu()"></button>
+    <div class="mobile-drawer" id="mobile-navigation-drawer" role="dialog" aria-modal="true" aria-label="Salon navigation" (keydown.escape)="closeMobileMenu()">
+      <div class="mobile-drawer-header">
+        <div>
+          <a class="brand" routerLink="/dashboard" (click)="closeMobileMenu()">Salon Management</a>
+          @if (activeBusinessName(); as businessName) {
+            <p class="business-name">{{ businessName }}</p>
+          }
+        </div>
+        <button type="button" class="mobile-drawer-close" aria-label="Close navigation menu" (click)="closeMobileMenu()">×</button>
+      </div>
+
+      @if (businessContext.memberships().length > 1) {
+        <div class="business-selector-field">
+          <label for="mobile-business-selector">Business</label>
+          <select id="mobile-business-selector" [value]="businessContext.selectedBusinessId()" (change)="onBusinessSelected($event)">
+            @for (membership of businessContext.memberships(); track membership.membershipId) {
+              <option [value]="membership.businessId">{{ membership.businessName }}</option>
+            }
+          </select>
+        </div>
+      }
+
+      <nav class="mobile-drawer-navigation" aria-label="Mobile primary navigation">
+        @for (group of navigationGroups(); track group.section) {
+          <section class="navigation-group" [attr.aria-labelledby]="'mobile-nav-' + group.section">
+            <h2 [id]="'mobile-nav-' + group.section">{{ group.section }}</h2>
+            @for (item of group.items; track item.id) {
+              <a [routerLink]="item.path" routerLinkActive="active" (click)="closeMobileMenu()">{{ item.title }}</a>
+            }
+          </section>
+        }
+      </nav>
+    </div>
+  </div>
+}

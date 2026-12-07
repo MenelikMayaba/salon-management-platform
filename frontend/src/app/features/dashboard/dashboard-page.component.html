@@ -1,0 +1,166 @@
+<section class="dashboard-page" aria-labelledby="dashboard-title">
+  <header class="dashboard-heading">
+    <p class="section-label">Overview</p>
+    <h1 id="dashboard-title">Dashboard</h1>
+    <p class="business-context">{{ businessName() }}</p>
+  </header>
+
+  @if (businessContext.selectedBusinessId() === null) {
+    <div class="notice-panel">
+      <h2>Select a business</h2>
+      <p>Choose a business before operational dashboard data can be loaded.</p>
+    </div>
+  } @else {
+    @if (operationalError()) {
+      <div class="warning-panel" role="alert">Some operational dashboard data could not be loaded.</div>
+    }
+
+    <section class="dashboard-grid" aria-label="Operational summary">
+      <article class="ledger-panel sales-panel">
+        <div class="panel-heading">
+          <h2>Today's sales</h2>
+          @if (operationalLoading()) {
+            <span class="loading-label">Loading</span>
+          }
+        </div>
+
+        @if (salesReport(); as sales) {
+          <div class="primary-figure">
+            <span>{{ sales.saleCount | number }}</span>
+            <small>completed sales</small>
+          </div>
+          <dl class="figure-list">
+            <div>
+              <dt>Gross sales</dt>
+              <dd>{{ sales.grossTotal | currency: currencyCode():'symbol-narrow' }}</dd>
+            </div>
+            <div>
+              <dt>Service net</dt>
+              <dd>{{ sales.serviceNet | currency: currencyCode():'symbol-narrow' }}</dd>
+            </div>
+            <div>
+              <dt>Product net</dt>
+              <dd>{{ sales.productNet | currency: currencyCode():'symbol-narrow' }}</dd>
+            </div>
+          </dl>
+
+          @if (!sales.revenueMatchesLedger) {
+            <p class="reconciliation-warning">Sales revenue does not match the ledger. Review this before trusting operational totals.</p>
+          }
+        } @else if (!operationalLoading()) {
+          <p class="empty-state">Sales data is unavailable.</p>
+        }
+      </article>
+
+      <article class="ledger-panel inventory-panel">
+        <div class="panel-heading">
+          <h2>Inventory value</h2>
+          @if (operationalLoading()) {
+            <span class="loading-label">Loading</span>
+          }
+        </div>
+
+        @if (inventoryValuation(); as inventory) {
+          <div class="primary-figure">
+            <span>{{ inventory.totalValue | currency: currencyCode():'symbol-narrow' }}</span>
+            <small>stock on hand</small>
+          </div>
+          <dl class="figure-list">
+            <div>
+              <dt>Ledger balance</dt>
+              <dd>{{ inventory.ledgerInventoryBalance | currency: currencyCode():'symbol-narrow' }}</dd>
+            </div>
+            <div>
+              <dt>Variance</dt>
+              <dd>{{ inventory.variance | currency: currencyCode():'symbol-narrow' }}</dd>
+            </div>
+          </dl>
+
+          @if (inventory.variance !== 0) {
+            <p class="reconciliation-warning">Inventory does not match the ledger. Investigate before relying on stock valuation.</p>
+          }
+        } @else if (!operationalLoading()) {
+          <p class="empty-state">Inventory valuation is unavailable.</p>
+        }
+      </article>
+    </section>
+
+    @if (showFinancialWidgets()) {
+      @if (financialError()) {
+        <div class="warning-panel" role="alert">Some financial dashboard data could not be loaded.</div>
+      }
+
+      <section class="dashboard-grid financial-grid" aria-label="Financial summary">
+        <article class="ledger-panel">
+          <div class="panel-heading">
+            <h2>Cash movement</h2>
+            @if (financialLoading()) {
+              <span class="loading-label">Loading</span>
+            }
+          </div>
+
+          @if (cashFlow(); as cash) {
+            <div class="primary-figure">
+              <span>{{ cash.netCashMovement | currency: currencyCode():'symbol-narrow' }}</span>
+              <small>net movement today</small>
+            </div>
+            <dl class="figure-list">
+              <div>
+                <dt>Inflow</dt>
+                <dd>{{ cash.totalInflow | currency: currencyCode():'symbol-narrow' }}</dd>
+              </div>
+              <div>
+                <dt>Outflow</dt>
+                <dd>{{ cash.totalOutflow | currency: currencyCode():'symbol-narrow' }}</dd>
+              </div>
+            </dl>
+          } @else if (!financialLoading()) {
+            <p class="empty-state">Cash movement is unavailable.</p>
+          }
+        </article>
+
+        <article class="ledger-panel">
+          <div class="panel-heading">
+            <h2>Month-to-date profit</h2>
+            @if (financialLoading()) {
+              <span class="loading-label">Loading</span>
+            }
+          </div>
+
+          @if (profitLoss(); as profit) {
+            <div class="primary-figure">
+              <span>{{ profit.netProfit | currency: currencyCode():'symbol-narrow' }}</span>
+              <small>net profit this month</small>
+            </div>
+            <dl class="figure-list">
+              <div>
+                <dt>Revenue</dt>
+                <dd>{{ profit.totalRevenue | currency: currencyCode():'symbol-narrow' }}</dd>
+              </div>
+              <div>
+                <dt>Expenses</dt>
+                <dd>{{ profit.totalExpenses | currency: currencyCode():'symbol-narrow' }}</dd>
+              </div>
+            </dl>
+          } @else if (!financialLoading()) {
+            <p class="empty-state">Profit data is unavailable.</p>
+          }
+        </article>
+      </section>
+    }
+
+    <nav class="quick-actions" aria-label="Dashboard shortcuts">
+      <h2>Work areas</h2>
+      <div>
+        @if (showSalesShortcut()) {
+          <a routerLink="/sales">Sales</a>
+        }
+        <a routerLink="/customers">Customers</a>
+        <a routerLink="/inventory">Inventory</a>
+        @if (showFinancialWidgets()) {
+          <a routerLink="/reports">Reports</a>
+        }
+      </div>
+    </nav>
+  }
+</section>

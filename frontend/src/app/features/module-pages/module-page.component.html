@@ -1,0 +1,26 @@
+<section class="module-page" aria-labelledby="module-title">
+  <header class="module-heading">
+    <p class="module-section">{{ module().section }}</p>
+    <h1 id="module-title">{{ module().title }}</h1>
+    <p class="module-summary">{{ module().summary }}</p>
+  </header>
+
+  <div class="control-layout">
+    <aside class="status-note" aria-labelledby="status-title">
+      <h2 id="status-title">Not connected</h2>
+      <p>
+        This workspace is reserved, but the operational workflow is not implemented yet.
+        No salon data is shown here until the backend workflow is connected honestly.
+      </p>
+    </aside>
+
+    <div class="capability-ledger" aria-labelledby="capabilities-title">
+      <h2 id="capabilities-title">Planned capabilities</h2>
+      <ul>
+        @for (capability of module().capabilities; track capability) {
+          <li>{{ capability }}</li>
+        }
+      </ul>
+    </div>
+  </div>
+</section>
