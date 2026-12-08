@@ -71,6 +71,11 @@ public class EmployeeService {
                 .map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
+    public EmployeeResponse getEmployee(Long id) {
+        return toResponse(loadOwnedEmployee(id));
+    }
+
     @Transactional
     public EmployeeResponse update(Long id, EmployeeRequest request) {
         Employee employee = loadOwnedEmployee(id);

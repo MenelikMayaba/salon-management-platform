@@ -47,6 +47,12 @@ public class EmployeeController {
         return employeeService.list(pageable);
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize("@authz.requireMembership()")
+    public EmployeeResponse detail(@PathVariable Long id) {
+        return employeeService.getEmployee(id);
+    }
+
     @PutMapping("/{id}")
     @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
     public EmployeeResponse update(@PathVariable Long id, @Valid @RequestBody EmployeeRequest request) {

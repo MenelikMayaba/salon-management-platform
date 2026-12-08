@@ -97,6 +97,76 @@ class EmployeeIntegrationTest {
     }
 
     @Test
+    void employeeDetailReturnsOwnedEmployee() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("emp.detail"));
+        api.createBusiness(token, "Detail Salon");
+        MvcResult created = mockMvc.perform(post("/api/v1/employees")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"Detail\",\"lastName\":\"Employee\""
+                                + ",\"email\":\"detail@example.com\",\"phoneNumber\":\"0111111111\""
+                                + ",\"employmentStatus\":\"ACTIVE\",\"employmentStartDate\":\"2025-01-15\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long employeeId = extractId(created.getResponse().getContentAsString());
+
+        MvcResult detail = mockMvc.perform(get("/api/v1/employees/" + employeeId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        String body = detail.getResponse().getContentAsString();
+        assertThat(body).contains("\"id\":" + employeeId);
+        assertThat(body).contains("Detail");
+        assertThat(body).contains("detail@example.com");
+        assertThat(body).contains("\"employmentStatus\":\"ACTIVE\"");
+    }
+
+    @Test
+    void crossTenantEmployeeDetailIsNotExposed() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String tokenA = api.registerUser(TestApiHelper.uniqueEmail("emp.detail.a"));
+        api.createBusiness(tokenA, "Detail A");
+        MvcResult created = mockMvc.perform(post("/api/v1/employees")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"A-Detail\",\"lastName\":\"X\",\"employmentStatus\":\"ACTIVE\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long employeeId = extractId(created.getResponse().getContentAsString());
+
+        String tokenB = api.registerUser(TestApiHelper.uniqueEmail("emp.detail.b"));
+        api.createBusiness(tokenB, "Detail B");
+
+        MvcResult result = mockMvc.perform(get("/api/v1/employees/" + employeeId)
+                        .header("Authorization", "Bearer " + tokenB))
+                .andReturn();
+        assertThat(result.getResponse().getStatus()).isIn(403, 404);
+    }
+
+    @Test
+    void activeMemberCanReadEmployeeDetail() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String ownerToken = api.registerUser(TestApiHelper.uniqueEmail("emp.detail.owner"));
+        api.createBusiness(ownerToken, "Detail Role Salon");
+        MvcResult created = mockMvc.perform(post("/api/v1/employees")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"Readable\",\"lastName\":\"Employee\",\"employmentStatus\":\"ACTIVE\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long employeeId = extractId(created.getResponse().getContentAsString());
+
+        String receptionistEmail = TestApiHelper.uniqueEmail("emp.detail.rec");
+        String receptionistToken = api.registerUser(receptionistEmail);
+        api.addMember(ownerToken, receptionistEmail, "RECEPTIONIST");
+
+        mockMvc.perform(get("/api/v1/employees/" + employeeId)
+                        .header("Authorization", "Bearer " + receptionistToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void tenantIsolationOnListAndUpdate() throws Exception {
         TestApiHelper api = new TestApiHelper(mockMvc);
         String tokenA = api.registerUser(TestApiHelper.uniqueEmail("emp.iso.a"));
