@@ -1,0 +1,82 @@
+<section class="employees-page" aria-labelledby="employees-title">
+  <header class="page-heading">
+    <div>
+      <p class="section-label">People</p>
+      <h1 id="employees-title">Employees</h1>
+      <p class="page-note">Staff records, employment status, and commission access.</p>
+    </div>
+    @if (canWriteEmployees()) {
+      <a class="primary-link" routerLink="/employees/new">New employee</a>
+    }
+  </header>
+  @if (businessContext.selectedBusinessId() === null) {
+    <div class="notice-panel">
+      <h2>Select a business</h2>
+      <p>Choose a business before employees can be loaded.</p>
+    </div>
+  } @else {
+    @if (error()) {
+      <div class="warning-panel" role="alert">
+        <h2>Employees could not be loaded</h2>
+        <button type="button" (click)="retry()">Try again</button>
+      </div>
+    }
+    @if (loading()) {
+      <p class="loading-state" role="status">Loading employees…</p>
+    }
+    @if (!loading() && !error() && employees().length === 0) {
+      <div class="notice-panel">
+        <h2>No employees have been recorded</h2>
+        <p>Create employee records before assigning services during checkout.</p>
+      </div>
+    }
+    @if (employees().length > 0) {
+      <div class="employee-list">
+        @for (employee of employees(); track employee.id) {
+          <article class="employee-card">
+            <header>
+              <div>
+                <h2>{{ employee.firstName }} {{ employee.lastName }}</h2>
+                <p>{{ employee.userId === null ? 'No linked login' : 'Linked login' }}</p>
+              </div>
+              <span [class.inactive]="employee.employmentStatus !== 'ACTIVE'">{{
+                employee.employmentStatus
+              }}</span>
+            </header>
+            <dl>
+              <div>
+                <dt>Email</dt>
+                <dd>{{ employee.email || 'Not recorded' }}</dd>
+              </div>
+              <div>
+                <dt>Phone</dt>
+                <dd>{{ employee.phoneNumber || 'Not recorded' }}</dd>
+              </div>
+              <div>
+                <dt>Start date</dt>
+                <dd>{{ employee.employmentStartDate || 'Not recorded' }}</dd>
+              </div>
+            </dl>
+            @if (canWriteEmployees()) {
+              <a [routerLink]="['/employees', employee.id, 'edit']">Edit employee</a>
+            }
+          </article>
+        }
+      </div>
+      @if (totalPages() > 1) {
+        <nav class="pagination" aria-label="Employee pages">
+          <button type="button" (click)="previousPage()" [disabled]="page() === 0 || loading()">
+            Previous</button
+          ><span>Page {{ page() + 1 }} of {{ totalPages() }} · {{ totalElements() }} employees</span
+          ><button
+            type="button"
+            (click)="nextPage()"
+            [disabled]="page() + 1 >= totalPages() || loading()"
+          >
+            Next
+          </button>
+        </nav>
+      }
+    }
+  }
+</section>

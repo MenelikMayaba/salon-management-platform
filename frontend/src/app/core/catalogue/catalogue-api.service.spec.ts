@@ -68,7 +68,11 @@ describe('CatalogueApiService', () => {
       expect(request.request.method).toBe('GET');
       expect(request.request.params.get('page')).toBe('0');
       expect(request.request.params.get('size')).toBe('100');
-      if (path === '/api/v1/customers' || path === '/api/v1/services') {
+      if (
+        path === '/api/v1/customers' ||
+        path === '/api/v1/services' ||
+        path === '/api/v1/employees'
+      ) {
         expect(request.request.params.get('sort')).toBe('id,desc');
       }
       request.flush({ content: [], number: 0, size: 100, totalElements: 0, totalPages: 0 });
@@ -124,8 +128,66 @@ describe('CatalogueApiService', () => {
     );
     expect(categories.request.params.get('sort')).toBe('id,desc');
     categories.flush({ content: [], number: 0, size: 10, totalElements: 0, totalPages: 0 });
-    const taxCodes = httpTestingController.expectOne((candidate) => candidate.url === '/api/v1/tax-codes');
+    const taxCodes = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/tax-codes',
+    );
     expect(taxCodes.request.params.get('sort')).toBe('id,asc');
     taxCodes.flush({ content: [], number: 0, size: 100, totalElements: 0, totalPages: 0 });
+  });
+
+  it('uses employee and nested commission-rule endpoints with explicit request bodies', () => {
+    const employeeBody = {
+      userId: 9,
+      firstName: 'Thandi',
+      lastName: 'Zulu',
+      email: null,
+      phoneNumber: null,
+      employmentStatus: 'ACTIVE' as const,
+      employmentStartDate: '2025-01-15',
+    };
+    const ruleBody = {
+      percentageRate: 0.125,
+      effectiveFrom: '2025-01-01',
+      effectiveTo: null,
+      active: true,
+    };
+    service.getEmployee(4).subscribe();
+    service.createEmployee(employeeBody).subscribe();
+    service.updateEmployee(4, employeeBody).subscribe();
+    service.listCommissionRules(4).subscribe();
+    service.createCommissionRule(4, ruleBody).subscribe();
+    service.updateCommissionRule(4, 8, ruleBody).subscribe();
+
+    const detail = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/employees/4' && candidate.method === 'GET',
+    );
+    detail.flush({});
+    const createEmployee = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/employees' && candidate.method === 'POST',
+    );
+    expect(createEmployee.request.body).toEqual(employeeBody);
+    createEmployee.flush({});
+    const updateEmployee = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/employees/4' && candidate.method === 'PUT',
+    );
+    expect(updateEmployee.request.body).toEqual(employeeBody);
+    updateEmployee.flush({});
+    const listRules = httpTestingController.expectOne(
+      (candidate) =>
+        candidate.url === '/api/v1/employees/4/commission-rules' && candidate.method === 'GET',
+    );
+    listRules.flush([]);
+    const createRule = httpTestingController.expectOne(
+      (candidate) =>
+        candidate.url === '/api/v1/employees/4/commission-rules' && candidate.method === 'POST',
+    );
+    expect(createRule.request.body).toEqual(ruleBody);
+    createRule.flush({});
+    const updateRule = httpTestingController.expectOne(
+      (candidate) =>
+        candidate.url === '/api/v1/employees/4/commission-rules/8' && candidate.method === 'PUT',
+    );
+    expect(updateRule.request.body).toEqual(ruleBody);
+    updateRule.flush({});
   });
 });

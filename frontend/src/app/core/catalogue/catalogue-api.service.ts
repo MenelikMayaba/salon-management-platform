@@ -4,8 +4,11 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PagedResponse } from '../api/paged-response.model';
 import {
+  CommissionRuleRequest,
+  CommissionRuleResponse,
   CustomerRequest,
   CustomerResponse,
+  EmployeeRequest,
   EmployeeResponse,
   ProductResponse,
   ServiceCategoryRequest,
@@ -99,8 +102,47 @@ export class CatalogueApiService {
 
   listEmployees(page: number, size: number): Observable<PagedResponse<EmployeeResponse>> {
     return this.http.get<PagedResponse<EmployeeResponse>>(`${this.apiBaseUrl}/employees`, {
-      params: pageParams(page, size),
+      params: pageParams(page, size).set('sort', 'id,desc'),
     });
+  }
+
+  getEmployee(id: number): Observable<EmployeeResponse> {
+    return this.http.get<EmployeeResponse>(`${this.apiBaseUrl}/employees/${id}`);
+  }
+
+  createEmployee(request: EmployeeRequest): Observable<EmployeeResponse> {
+    return this.http.post<EmployeeResponse>(`${this.apiBaseUrl}/employees`, request);
+  }
+
+  updateEmployee(id: number, request: EmployeeRequest): Observable<EmployeeResponse> {
+    return this.http.put<EmployeeResponse>(`${this.apiBaseUrl}/employees/${id}`, request);
+  }
+
+  listCommissionRules(employeeId: number): Observable<CommissionRuleResponse[]> {
+    return this.http.get<CommissionRuleResponse[]>(
+      `${this.apiBaseUrl}/employees/${employeeId}/commission-rules`,
+    );
+  }
+
+  createCommissionRule(
+    employeeId: number,
+    request: CommissionRuleRequest,
+  ): Observable<CommissionRuleResponse> {
+    return this.http.post<CommissionRuleResponse>(
+      `${this.apiBaseUrl}/employees/${employeeId}/commission-rules`,
+      request,
+    );
+  }
+
+  updateCommissionRule(
+    employeeId: number,
+    ruleId: number,
+    request: CommissionRuleRequest,
+  ): Observable<CommissionRuleResponse> {
+    return this.http.put<CommissionRuleResponse>(
+      `${this.apiBaseUrl}/employees/${employeeId}/commission-rules/${ruleId}`,
+      request,
+    );
   }
 }
 

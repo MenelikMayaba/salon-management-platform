@@ -9,6 +9,8 @@ import { moduleRegistry } from './features/module-pages/module-registry';
 import { NotFoundPage } from './features/not-found/not-found-page.component';
 import { CustomerFormPage } from './features/customers/customer-form-page.component';
 import { CustomersPage } from './features/customers/customers-page.component';
+import { EmployeeFormPage } from './features/employees/employee-form-page.component';
+import { EmployeesPage } from './features/employees/employees-page.component';
 import { BusinessSetupPage } from './features/onboarding/business-setup-page.component';
 import { NewSalePage } from './features/sales/new-sale-page.component';
 import { SalesPage } from './features/sales/sales-page.component';
@@ -23,7 +25,8 @@ const moduleRoutes = moduleRegistry
       moduleDefinition.id !== 'dashboard' &&
       moduleDefinition.id !== 'sales' &&
       moduleDefinition.id !== 'customers' &&
-      moduleDefinition.id !== 'services',
+      moduleDefinition.id !== 'services' &&
+      moduleDefinition.id !== 'employees',
   )
   .map((moduleDefinition) => {
     return {
@@ -53,6 +56,9 @@ export const routes: Routes = [
       { path: 'services/new', component: ServiceFormPage },
       { path: 'services/categories', component: ServiceCategoriesPage },
       { path: 'services/:id/edit', component: ServiceFormPage },
+      { path: 'employees', component: EmployeesPage },
+      { path: 'employees/new', component: EmployeeFormPage },
+      { path: 'employees/:id/edit', component: EmployeeFormPage },
       ...moduleRoutes,
     ],
   },

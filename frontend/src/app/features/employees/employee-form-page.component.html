@@ -1,0 +1,159 @@
+<section class="employee-form-page" aria-labelledby="employee-form-title">
+  <header class="page-heading">
+    <p class="section-label">Employees</p>
+    <h1 id="employee-form-title">{{ editMode() ? 'Edit employee' : 'New employee' }}</h1>
+    <p class="page-note">Employee records can be linked to active login accounts.</p>
+  </header>
+  @if (!canWriteEmployees()) {
+    <div class="notice-panel" role="alert">
+      <h2>Employee editing is not available</h2>
+      <p>Your role can view employees but cannot change them.</p>
+      <a routerLink="/employees">Back to employees</a>
+    </div>
+  } @else {
+    @if (employeeLoading()) {
+      <p class="loading-state">Loading employee…</p>
+    }
+    @if (!employeeLoading()) {
+      <form [formGroup]="employeeForm" (ngSubmit)="submitEmployee()" class="employee-form">
+        <section class="form-panel" aria-labelledby="employee-details-title">
+          <h2 id="employee-details-title">Employee details</h2>
+          @if (memberErrorMessage()) {
+            <div class="warning-panel" role="alert">
+              <p>{{ memberErrorMessage() }}</p>
+              <button type="button" (click)="retryMembers()">Try loading members again</button>
+            </div>
+          }
+          <label for="userId">Linked login <span>optional</span></label
+          ><select id="userId" formControlName="userId">
+            <option [ngValue]="null">No linked login</option>
+            @for (member of members(); track member.userId) {
+              <option [ngValue]="member.userId">
+                {{ member.firstName }} {{ member.lastName }} · {{ member.email }}
+              </option>
+            }
+          </select>
+          <label for="firstName">First name</label
+          ><input id="firstName" formControlName="firstName" />
+          @if (
+            employeeForm.controls.firstName.touched &&
+            employeeForm.controls.firstName.hasError('required')
+          ) {
+            <p class="field-error">First name is required.</p>
+          }
+          <label for="lastName">Last name</label><input id="lastName" formControlName="lastName" />
+          @if (
+            employeeForm.controls.lastName.touched &&
+            employeeForm.controls.lastName.hasError('required')
+          ) {
+            <p class="field-error">Last name is required.</p>
+          }
+          <label for="email">Email <span>optional</span></label
+          ><input id="email" type="email" formControlName="email" />
+          <label for="phoneNumber">Phone <span>optional</span></label
+          ><input id="phoneNumber" formControlName="phoneNumber" />
+          <label for="employmentStatus">Employment status</label
+          ><select id="employmentStatus" formControlName="employmentStatus">
+            <option value="ACTIVE">Active</option>
+            <option value="INACTIVE">Inactive</option>
+            <option value="TERMINATED">Terminated</option>
+          </select>
+          <label for="employmentStartDate">Employment start date <span>optional</span></label
+          ><input id="employmentStartDate" type="date" formControlName="employmentStartDate" />
+          @if (employeeErrorMessage()) {
+            <div class="warning-panel" role="alert">{{ employeeErrorMessage() }}</div>
+          }
+          <div class="form-actions">
+            <a routerLink="/employees">Back to employees</a
+            ><button type="submit" [disabled]="isEmployeeSubmitting()">
+              {{ isEmployeeSubmitting() ? 'Saving…' : 'Save employee' }}
+            </button>
+          </div>
+        </section>
+      </form>
+
+      @if (editMode()) {
+        <section class="form-panel rules-panel" aria-labelledby="commission-rules-title">
+          <div class="rules-heading">
+            <div>
+              <h2 id="commission-rules-title">Commission rules</h2>
+              <p>Rules are historical. Deactivate a rule instead of deleting it.</p>
+            </div>
+          </div>
+          @if (rulesLoading()) {
+            <p class="loading-state">Loading commission rules…</p>
+          }
+          @if (rulesErrorMessage()) {
+            <div class="warning-panel" role="alert">
+              <p>{{ rulesErrorMessage() }}</p>
+              <button type="button" (click)="retryCommissionRules()">
+                Try loading rules again
+              </button>
+            </div>
+          }
+          @if (!rulesLoading() && !rulesErrorMessage() && commissionRules().length === 0) {
+            <p class="empty-rules">No commission rules have been recorded.</p>
+          }
+          @if (commissionRules().length > 0) {
+            <div class="rule-list">
+              @for (rule of commissionRules(); track rule.id) {
+                <article class="rule-card">
+                  <header>
+                    <h3>{{ formatPercentage(rule.percentageRate) }}%</h3>
+                    <span [class.inactive]="!rule.active">{{
+                      rule.active ? 'Active' : 'Inactive'
+                    }}</span>
+                  </header>
+                  <p>
+                    From {{ rule.effectiveFrom }} ·
+                    {{ rule.effectiveTo === null ? 'Open-ended' : 'To ' + rule.effectiveTo }}
+                  </p>
+                  <button type="button" (click)="editCommissionRule(rule)">Edit rule</button>
+                </article>
+              }
+            </div>
+          }
+          <form
+            [formGroup]="commissionRuleForm"
+            (ngSubmit)="submitCommissionRule()"
+            class="rule-form"
+          >
+            <h3>{{ editingRuleId() === null ? 'New commission rule' : 'Edit commission rule' }}</h3>
+            <label for="percentageRatePercent">Commission rate (%)</label
+            ><input
+              id="percentageRatePercent"
+              type="number"
+              min="0"
+              step="0.01"
+              formControlName="percentageRatePercent"
+            />
+            <label for="effectiveFrom">Effective from</label
+            ><input id="effectiveFrom" type="date" formControlName="effectiveFrom" />
+            <label for="effectiveTo">Effective to <span>optional</span></label
+            ><input id="effectiveTo" type="date" formControlName="effectiveTo" />
+            <label class="active-toggle" for="ruleActive"
+              ><input id="ruleActive" type="checkbox" formControlName="active" /> Active rule</label
+            >
+            @if (ruleErrorMessage()) {
+              <div class="warning-panel" role="alert">{{ ruleErrorMessage() }}</div>
+            }
+            <div class="form-actions">
+              @if (editingRuleId() !== null) {
+                <button type="button" (click)="cancelRuleEdit()">Cancel edit</button>
+              }
+              <button type="submit" [disabled]="isRuleSubmitting()">
+                {{
+                  isRuleSubmitting()
+                    ? 'Saving…'
+                    : editingRuleId() === null
+                      ? 'Save rule'
+                      : 'Update rule'
+                }}
+              </button>
+            </div>
+          </form>
+        </section>
+      }
+    }
+  }
+</section>

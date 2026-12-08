@@ -22,12 +22,12 @@ describe('BusinessApiService', () => {
     countryCode: 'ZA',
     currencyCode: 'ZAR',
     timezone: 'Africa/Johannesburg',
-    vatRegistered: false
+    vatRegistered: false,
   };
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()]
+      providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     service = TestBed.inject(BusinessApiService);
     httpTestingController = TestBed.inject(HttpTestingController);
@@ -38,13 +38,15 @@ describe('BusinessApiService', () => {
   });
 
   it('creates a business', () => {
-    service.createBusiness({
-      name: 'Rosebank Studio',
-      addressLine1: '12 Studio Road',
-      city: 'Johannesburg',
-      province: 'Gauteng',
-      vatRegistered: false
-    }).subscribe();
+    service
+      .createBusiness({
+        name: 'Rosebank Studio',
+        addressLine1: '12 Studio Road',
+        city: 'Johannesburg',
+        province: 'Gauteng',
+        vatRegistered: false,
+      })
+      .subscribe();
 
     const request = httpTestingController.expectOne('/api/v1/businesses');
     expect(request.request.method).toBe('POST');
@@ -65,6 +67,14 @@ describe('BusinessApiService', () => {
     const request = httpTestingController.expectOne('/api/v1/businesses/memberships');
     expect(request.request.method).toBe('GET');
     expect(request.request.headers.has('X-Business-Id')).toBe(false);
+    request.flush([]);
+  });
+
+  it('loads members of the current business', () => {
+    service.listMembers().subscribe();
+
+    const request = httpTestingController.expectOne('/api/v1/businesses/current/members');
+    expect(request.request.method).toBe('GET');
     request.flush([]);
   });
 });

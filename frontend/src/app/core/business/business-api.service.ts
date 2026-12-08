@@ -2,7 +2,12 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { BusinessMembership, BusinessRequest, BusinessResponse } from './business.models';
+import {
+  BusinessMemberAccount,
+  BusinessMembership,
+  BusinessRequest,
+  BusinessResponse,
+} from './business.models';
 
 @Injectable({ providedIn: 'root' })
 export class BusinessApiService {
@@ -19,5 +24,9 @@ export class BusinessApiService {
 
   getMemberships(): Observable<BusinessMembership[]> {
     return this.http.get<BusinessMembership[]>(`${this.businessesUrl}/memberships`);
+  }
+
+  listMembers(): Observable<BusinessMemberAccount[]> {
+    return this.http.get<BusinessMemberAccount[]>(`${this.businessesUrl}/current/members`);
   }
 }

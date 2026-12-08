@@ -1,0 +1,126 @@
+.employees-page {
+  max-width: 62rem;
+}
+.page-heading {
+  border-bottom: 2px solid var(--color-ink);
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  padding-bottom: 1.3rem;
+}
+.section-label {
+  color: var(--color-secondary);
+  font-weight: 700;
+  margin: 0;
+}
+h1 {
+  font-size: clamp(2.4rem, 12vw, 5rem);
+  letter-spacing: -0.065em;
+  line-height: 0.9;
+  margin: 0;
+}
+.page-note {
+  color: var(--color-muted);
+}
+.primary-link {
+  align-self: center;
+  background: var(--color-primary);
+  border: 1px solid var(--color-ink);
+  color: var(--color-surface);
+  font-weight: 700;
+  padding: 0.7rem;
+}
+.notice-panel,
+.warning-panel,
+.employee-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-ink);
+  margin-top: 1rem;
+  padding: 1rem;
+}
+.warning-panel {
+  border-left: 0.45rem solid var(--color-warning);
+}
+.loading-state {
+  border: 1px dashed var(--color-border);
+  margin-top: 1rem;
+  padding: 1rem;
+}
+.employee-list {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.employee-card {
+  box-shadow: var(--shadow-offset);
+}
+.employee-card header {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+.employee-card h2 {
+  margin: 0;
+}
+.employee-card header span {
+  border: 1px solid var(--color-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  height: max-content;
+  padding: 0.25rem;
+}
+.employee-card header span.inactive {
+  color: var(--color-muted);
+}
+.employee-card > a {
+  border: 1px solid var(--color-ink);
+  display: inline-block;
+  font-weight: 700;
+  margin-top: 0.8rem;
+  padding: 0.7rem;
+}
+dl {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+dt {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+dd {
+  font-weight: 700;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pagination {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+  margin-top: 1rem;
+}
+.pagination button,
+.warning-panel button {
+  background: var(--color-surface);
+  border: 1px solid var(--color-ink);
+  min-height: 2.75rem;
+  padding: 0.6rem;
+}
+.pagination button:disabled {
+  opacity: 0.45;
+}
+@media (max-width: 620px) {
+  .page-heading {
+    display: block;
+  }
+  .primary-link {
+    display: block;
+    margin-top: 1rem;
+    text-align: center;
+  }
+  dl {
+    grid-template-columns: 1fr;
+  }
+}

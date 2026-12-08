@@ -74,6 +74,8 @@ export interface ProductResponse {
   active: boolean;
 }
 
+export type EmploymentStatus = 'ACTIVE' | 'INACTIVE' | 'TERMINATED';
+
 export interface EmployeeResponse {
   id: number;
   userId: number | null;
@@ -81,6 +83,32 @@ export interface EmployeeResponse {
   lastName: string;
   email: string | null;
   phoneNumber: string | null;
-  employmentStatus: 'ACTIVE' | 'INACTIVE' | 'TERMINATED';
+  employmentStatus: EmploymentStatus;
   employmentStartDate: string | null;
+}
+
+export interface EmployeeRequest {
+  userId: number | null;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phoneNumber: string | null;
+  employmentStatus: EmploymentStatus;
+  employmentStartDate: string | null;
+}
+
+export interface CommissionRuleResponse {
+  id: number;
+  employeeId: number;
+  percentageRate: number;
+  active: boolean;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+}
+
+export interface CommissionRuleRequest {
+  percentageRate: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  active: boolean;
 }
