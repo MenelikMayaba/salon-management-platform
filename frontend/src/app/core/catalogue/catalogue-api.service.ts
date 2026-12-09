@@ -10,6 +10,9 @@ import {
   CustomerResponse,
   EmployeeRequest,
   EmployeeResponse,
+  ProductCategoryRequest,
+  ProductCategoryResponse,
+  ProductRequest,
   ProductResponse,
   ServiceCategoryRequest,
   ServiceCategoryResponse,
@@ -96,8 +99,50 @@ export class CatalogueApiService {
 
   listProducts(page: number, size: number): Observable<PagedResponse<ProductResponse>> {
     return this.http.get<PagedResponse<ProductResponse>>(`${this.apiBaseUrl}/products`, {
-      params: pageParams(page, size),
+      params: pageParams(page, size).set('sort', 'id,desc'),
     });
+  }
+
+  getProduct(id: number): Observable<ProductResponse> {
+    return this.http.get<ProductResponse>(`${this.apiBaseUrl}/products/${id}`);
+  }
+
+  createProduct(request: ProductRequest): Observable<ProductResponse> {
+    return this.http.post<ProductResponse>(`${this.apiBaseUrl}/products`, request);
+  }
+
+  updateProduct(id: number, request: ProductRequest): Observable<ProductResponse> {
+    return this.http.put<ProductResponse>(`${this.apiBaseUrl}/products/${id}`, request);
+  }
+
+  listProductCategories(
+    page: number,
+    size: number,
+  ): Observable<PagedResponse<ProductCategoryResponse>> {
+    return this.http.get<PagedResponse<ProductCategoryResponse>>(
+      `${this.apiBaseUrl}/product-categories`,
+      {
+        params: pageParams(page, size).set('sort', 'id,desc'),
+      },
+    );
+  }
+
+  getProductCategory(id: number): Observable<ProductCategoryResponse> {
+    return this.http.get<ProductCategoryResponse>(`${this.apiBaseUrl}/product-categories/${id}`);
+  }
+
+  createProductCategory(request: ProductCategoryRequest): Observable<ProductCategoryResponse> {
+    return this.http.post<ProductCategoryResponse>(`${this.apiBaseUrl}/product-categories`, request);
+  }
+
+  updateProductCategory(
+    id: number,
+    request: ProductCategoryRequest,
+  ): Observable<ProductCategoryResponse> {
+    return this.http.put<ProductCategoryResponse>(
+      `${this.apiBaseUrl}/product-categories/${id}`,
+      request,
+    );
   }
 
   listEmployees(page: number, size: number): Observable<PagedResponse<EmployeeResponse>> {

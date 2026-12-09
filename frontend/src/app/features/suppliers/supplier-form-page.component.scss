@@ -1,0 +1,73 @@
+.supplier-form-page {
+  max-width: 54rem;
+}
+.page-heading {
+  border-bottom: 2px solid var(--color-ink);
+  padding-bottom: 1.3rem;
+}
+.section-label {
+  color: var(--color-secondary);
+  font-weight: 700;
+  margin: 0;
+}
+h1 {
+  font-size: clamp(2.4rem, 12vw, 5rem);
+  letter-spacing: -0.065em;
+  line-height: 0.9;
+  margin: 0;
+}
+.page-note {
+  color: var(--color-muted);
+}
+.notice-panel,
+.warning-panel,
+.form-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-ink);
+  margin-top: 1rem;
+  padding: 1rem;
+}
+.form-panel {
+  box-shadow: var(--shadow-offset);
+}
+label {
+  display: block;
+  font-weight: 700;
+  margin-top: 0.9rem;
+}
+input,
+textarea,
+select {
+  background: #fff;
+  border: 1px solid var(--color-ink);
+  font: inherit;
+  margin-top: 0.3rem;
+  min-height: 2.9rem;
+  padding: 0.65rem;
+  width: 100%;
+}
+.active-toggle {
+  align-items: center;
+  display: flex;
+}
+.active-toggle input {
+  min-height: 0;
+  width: auto;
+}
+.field-error {
+  color: #8a2f1d;
+  font-weight: 700;
+}
+.form-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+.form-actions button {
+  background: var(--color-primary);
+  border: 1px solid var(--color-ink);
+  color: var(--color-surface);
+  min-height: 2.9rem;
+  padding: 0.7rem;
+}

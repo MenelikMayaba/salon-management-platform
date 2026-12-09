@@ -71,7 +71,8 @@ describe('CatalogueApiService', () => {
       if (
         path === '/api/v1/customers' ||
         path === '/api/v1/services' ||
-        path === '/api/v1/employees'
+        path === '/api/v1/employees' ||
+        path === '/api/v1/products'
       ) {
         expect(request.request.params.get('sort')).toBe('id,desc');
       }
@@ -133,6 +134,62 @@ describe('CatalogueApiService', () => {
     );
     expect(taxCodes.request.params.get('sort')).toBe('id,asc');
     taxCodes.flush({ content: [], number: 0, size: 100, totalElements: 0, totalPages: 0 });
+  });
+
+  it('uses product and product-category management endpoints', () => {
+    const productBody = {
+      categoryId: 2,
+      name: 'Shampoo',
+      sku: 'SH-001',
+      barcode: null,
+      sellingPrice: 99.99,
+      reorderLevel: 5,
+      trackInventory: true,
+      taxCodeId: null,
+      active: true,
+    };
+    const categoryBody = { name: 'Retail', active: true };
+    service.getProduct(4).subscribe();
+    service.createProduct(productBody).subscribe();
+    service.updateProduct(4, productBody).subscribe();
+    service.getProductCategory(2).subscribe();
+    service.createProductCategory(categoryBody).subscribe();
+    service.updateProductCategory(2, categoryBody).subscribe();
+    service.listProductCategories(0, 10).subscribe();
+
+    const detail = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/products/4' && candidate.method === 'GET',
+    );
+    detail.flush({});
+    const createProduct = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/products' && candidate.method === 'POST',
+    );
+    expect(createProduct.request.body).toEqual(productBody);
+    createProduct.flush({});
+    const updateProduct = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/products/4' && candidate.method === 'PUT',
+    );
+    expect(updateProduct.request.body).toEqual(productBody);
+    updateProduct.flush({});
+    const categoryDetail = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/product-categories/2' && candidate.method === 'GET',
+    );
+    categoryDetail.flush({});
+    const createCategory = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/product-categories' && candidate.method === 'POST',
+    );
+    expect(createCategory.request.body).toEqual(categoryBody);
+    createCategory.flush({});
+    const updateCategory = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/product-categories/2' && candidate.method === 'PUT',
+    );
+    expect(updateCategory.request.body).toEqual(categoryBody);
+    updateCategory.flush({});
+    const categories = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/product-categories' && candidate.method === 'GET',
+    );
+    expect(categories.request.params.get('sort')).toBe('id,desc');
+    categories.flush({ content: [], number: 0, size: 10, totalElements: 0, totalPages: 0 });
   });
 
   it('uses employee and nested commission-rule endpoints with explicit request bodies', () => {

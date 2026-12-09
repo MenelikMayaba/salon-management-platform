@@ -57,4 +57,27 @@ describe('SalesApiService', () => {
     expect(request.request.body.totalAmount).toBeUndefined();
     request.flush({});
   });
+
+  it('uses sale detail, payment, and completion endpoints without client-computed change', () => {
+    const paymentBody = {
+      paymentMethod: 'CASH' as const,
+      amount: 200,
+      amountTendered: 250,
+      referenceNumber: null,
+      idempotencyKey: 'payment-key-1'
+    };
+    service.getSale(4).subscribe();
+    service.addPayment(4, paymentBody).subscribe();
+    service.completeSale(4).subscribe();
+
+    const detail = httpTestingController.expectOne((candidate) => candidate.url === '/api/v1/sales/4' && candidate.method === 'GET');
+    detail.flush({});
+    const payment = httpTestingController.expectOne((candidate) => candidate.url === '/api/v1/sales/4/payments' && candidate.method === 'POST');
+    expect(payment.request.body).toEqual(paymentBody);
+    expect(payment.request.body.changeAmount).toBeUndefined();
+    payment.flush({});
+    const complete = httpTestingController.expectOne((candidate) => candidate.url === '/api/v1/sales/4/complete' && candidate.method === 'POST');
+    expect(complete.request.body).toBeNull();
+    complete.flush({});
+  });
 });

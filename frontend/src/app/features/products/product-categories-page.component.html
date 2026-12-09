@@ -1,0 +1,68 @@
+<section class="product-categories-page" aria-labelledby="product-categories-title">
+  <header class="page-heading">
+    <div>
+      <p class="section-label">Products</p>
+      <h1 id="product-categories-title">Product categories</h1>
+      <p class="page-note">Categories organise retail and stock-controlled products.</p>
+    </div>
+    <a routerLink="/products">Back to products</a>
+  </header>
+  @if (canWriteProducts()) {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="product-category-form">
+      <h2>{{ editingId() === null ? 'New category' : 'Edit category' }}</h2>
+      <label for="name">Name</label><input id="name" formControlName="name" />
+      <label class="active-toggle" for="active"
+        ><input id="active" type="checkbox" formControlName="active" /> Active category</label
+      >
+      @if (submissionErrorMessage()) {
+        <div class="warning-panel" role="alert">{{ submissionErrorMessage() }}</div>
+      }
+      <div class="actions">
+        @if (editingId() !== null) {
+          <button type="button" (click)="cancelEdit()">Cancel edit</button>
+        }
+        <button type="submit" [disabled]="isSubmitting()">Save category</button>
+      </div>
+    </form>
+  }
+  @if (loading()) {
+    <p class="loading-state">Loading categories…</p>
+  }
+  @if (error()) {
+    <div class="warning-panel" role="alert">
+      <h2>Categories could not be loaded</h2>
+      <button type="button" (click)="retry()">Try again</button>
+    </div>
+  }
+  @if (!loading() && !error()) {
+    <div class="product-category-list">
+      @for (category of categories(); track category.id) {
+        <article class="product-category-card">
+          <div>
+            <h2>{{ category.name }}</h2>
+            <span>{{ category.active ? 'Active' : 'Inactive' }}</span>
+          </div>
+          @if (canWriteProducts()) {
+            <button type="button" (click)="editCategory(category)">Edit</button>
+          }
+        </article>
+      } @empty {
+        <div class="notice-panel"><h2>No product categories have been recorded</h2></div>
+      }
+    </div>
+  }
+  @if (totalPages() > 1) {
+    <nav class="pagination" aria-label="Product category pages">
+      <button type="button" (click)="previousPage()" [disabled]="page() === 0 || loading()">
+        Previous</button
+      ><span>Page {{ page() + 1 }} of {{ totalPages() }} · {{ totalElements() }} categories</span
+      ><button
+        type="button"
+        (click)="nextPage()"
+        [disabled]="page() + 1 >= totalPages() || loading()"
+      >
+        Next
+      </button>
+    </nav>
+  }
+</section>

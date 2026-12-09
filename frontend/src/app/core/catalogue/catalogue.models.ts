@@ -74,6 +74,29 @@ export interface ProductResponse {
   active: boolean;
 }
 
+export interface ProductRequest {
+  categoryId: number;
+  name: string;
+  sku: string | null;
+  barcode: string | null;
+  sellingPrice: number;
+  reorderLevel: number;
+  trackInventory: boolean;
+  taxCodeId: number | null;
+  active: boolean;
+}
+
+export interface ProductCategoryResponse {
+  id: number;
+  name: string;
+  active: boolean;
+}
+
+export interface ProductCategoryRequest {
+  name: string;
+  active: boolean;
+}
+
 export type EmploymentStatus = 'ACTIVE' | 'INACTIVE' | 'TERMINATED';
 
 export interface EmployeeResponse {

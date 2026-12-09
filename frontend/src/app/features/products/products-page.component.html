@@ -1,0 +1,93 @@
+<section class="products-page" aria-labelledby="products-title">
+  <header class="page-heading">
+    <div>
+      <p class="section-label">Inventory</p>
+      <h1 id="products-title">Products</h1>
+      <p class="page-note">Retail product catalogue, pricing, tax settings, and stock tracking.</p>
+    </div>
+    @if (canWriteProducts()) {
+      <div class="header-actions">
+        <a routerLink="/products/categories">Manage categories</a
+        ><a class="primary-link" routerLink="/products/new">New product</a>
+      </div>
+    }
+  </header>
+  @if (businessContext.selectedBusinessId() === null) {
+    <div class="notice-panel">
+      <h2>Select a business</h2>
+      <p>Choose a business before products can be loaded.</p>
+    </div>
+  } @else {
+    @if (error()) {
+      <div class="warning-panel" role="alert">
+        <h2>Products could not be loaded</h2>
+        <button type="button" (click)="retry()">Try again</button>
+      </div>
+    }
+    @if (loading()) {
+      <p class="loading-state" role="status">Loading products…</p>
+    }
+    @if (!loading() && !error() && products().length === 0) {
+      <div class="notice-panel">
+        <h2>No products have been recorded</h2>
+        <p>Create product categories and products before using them in checkout or purchasing.</p>
+      </div>
+    }
+    @if (products().length > 0) {
+      <div class="product-list">
+        @for (product of products(); track product.id) {
+          <article class="product-card">
+            <header>
+              <div>
+                <h2>{{ product.name }}</h2>
+                <p>{{ product.categoryName || 'Uncategorised' }}</p>
+              </div>
+              <span [class.inactive]="!product.active">{{
+                product.active ? 'Active' : 'Inactive'
+              }}</span>
+            </header>
+            <dl>
+              <div>
+                <dt>Price</dt>
+                <dd>{{ product.sellingPrice | currency: currencyCode() : 'symbol-narrow' }}</dd>
+              </div>
+              <div>
+                <dt>SKU</dt>
+                <dd>{{ product.sku || 'No SKU' }}</dd>
+              </div>
+              <div>
+                <dt>Barcode</dt>
+                <dd>{{ product.barcode || 'No barcode' }}</dd>
+              </div>
+              <div>
+                <dt>Reorder level</dt>
+                <dd>{{ product.reorderLevel }}</dd>
+              </div>
+              <div>
+                <dt>Inventory</dt>
+                <dd>{{ product.trackInventory ? 'Tracked' : 'Not tracked' }}</dd>
+              </div>
+            </dl>
+            @if (canWriteProducts()) {
+              <a [routerLink]="['/products', product.id, 'edit']">Edit product</a>
+            }
+          </article>
+        }
+      </div>
+      @if (totalPages() > 1) {
+        <nav class="pagination" aria-label="Product pages">
+          <button type="button" (click)="previousPage()" [disabled]="page() === 0 || loading()">
+            Previous</button
+          ><span>Page {{ page() + 1 }} of {{ totalPages() }} · {{ totalElements() }} products</span
+          ><button
+            type="button"
+            (click)="nextPage()"
+            [disabled]="page() + 1 >= totalPages() || loading()"
+          >
+            Next
+          </button>
+        </nav>
+      }
+    }
+  }
+</section>

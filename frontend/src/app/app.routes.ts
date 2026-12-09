@@ -3,20 +3,10 @@ import { authGuard } from './core/auth/auth.guard';
 import { guestGuard } from './core/auth/guest.guard';
 import { LoginPage } from './features/auth/login-page.component';
 import { RegisterPage } from './features/auth/register-page.component';
-import { DashboardPage } from './features/dashboard/dashboard-page.component';
 import { ModulePage } from './features/module-pages/module-page.component';
 import { moduleRegistry } from './features/module-pages/module-registry';
 import { NotFoundPage } from './features/not-found/not-found-page.component';
-import { CustomerFormPage } from './features/customers/customer-form-page.component';
-import { CustomersPage } from './features/customers/customers-page.component';
-import { EmployeeFormPage } from './features/employees/employee-form-page.component';
-import { EmployeesPage } from './features/employees/employees-page.component';
 import { BusinessSetupPage } from './features/onboarding/business-setup-page.component';
-import { NewSalePage } from './features/sales/new-sale-page.component';
-import { SalesPage } from './features/sales/sales-page.component';
-import { ServiceCategoriesPage } from './features/services/service-categories-page.component';
-import { ServiceFormPage } from './features/services/service-form-page.component';
-import { ServicesPage } from './features/services/services-page.component';
 import { AppShell } from './layout/app-shell.component';
 
 const moduleRoutes = moduleRegistry
@@ -26,7 +16,9 @@ const moduleRoutes = moduleRegistry
       moduleDefinition.id !== 'sales' &&
       moduleDefinition.id !== 'customers' &&
       moduleDefinition.id !== 'services' &&
-      moduleDefinition.id !== 'employees',
+      moduleDefinition.id !== 'employees' &&
+      moduleDefinition.id !== 'products' &&
+      moduleDefinition.id !== 'suppliers',
   )
   .map((moduleDefinition) => {
     return {
@@ -46,19 +38,90 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
-      { path: 'dashboard', component: DashboardPage },
-      { path: 'sales', component: SalesPage },
-      { path: 'sales/new', component: NewSalePage },
-      { path: 'customers', component: CustomersPage },
-      { path: 'customers/new', component: CustomerFormPage },
-      { path: 'customers/:id/edit', component: CustomerFormPage },
-      { path: 'services', component: ServicesPage },
-      { path: 'services/new', component: ServiceFormPage },
-      { path: 'services/categories', component: ServiceCategoriesPage },
-      { path: 'services/:id/edit', component: ServiceFormPage },
-      { path: 'employees', component: EmployeesPage },
-      { path: 'employees/new', component: EmployeeFormPage },
-      { path: 'employees/:id/edit', component: EmployeeFormPage },
+      {
+        path: 'dashboard',
+        loadComponent: () => import('./features/dashboard/dashboard-page.component').then((m) => m.DashboardPage),
+      },
+      {
+        path: 'sales',
+        loadComponent: () => import('./features/sales/sales-page.component').then((m) => m.SalesPage),
+      },
+      {
+        path: 'sales/new',
+        loadComponent: () => import('./features/sales/new-sale-page.component').then((m) => m.NewSalePage),
+      },
+      {
+        path: 'sales/:id',
+        loadComponent: () => import('./features/sales/sale-detail-page.component').then((m) => m.SaleDetailPage),
+      },
+      {
+        path: 'customers',
+        loadComponent: () => import('./features/customers/customers-page.component').then((m) => m.CustomersPage),
+      },
+      {
+        path: 'customers/new',
+        loadComponent: () => import('./features/customers/customer-form-page.component').then((m) => m.CustomerFormPage),
+      },
+      {
+        path: 'customers/:id/edit',
+        loadComponent: () => import('./features/customers/customer-form-page.component').then((m) => m.CustomerFormPage),
+      },
+      {
+        path: 'services',
+        loadComponent: () => import('./features/services/services-page.component').then((m) => m.ServicesPage),
+      },
+      {
+        path: 'services/new',
+        loadComponent: () => import('./features/services/service-form-page.component').then((m) => m.ServiceFormPage),
+      },
+      {
+        path: 'services/categories',
+        loadComponent: () => import('./features/services/service-categories-page.component').then((m) => m.ServiceCategoriesPage),
+      },
+      {
+        path: 'services/:id/edit',
+        loadComponent: () => import('./features/services/service-form-page.component').then((m) => m.ServiceFormPage),
+      },
+      {
+        path: 'products',
+        loadComponent: () => import('./features/products/products-page.component').then((m) => m.ProductsPage),
+      },
+      {
+        path: 'products/new',
+        loadComponent: () => import('./features/products/product-form-page.component').then((m) => m.ProductFormPage),
+      },
+      {
+        path: 'products/categories',
+        loadComponent: () => import('./features/products/product-categories-page.component').then((m) => m.ProductCategoriesPage),
+      },
+      {
+        path: 'products/:id/edit',
+        loadComponent: () => import('./features/products/product-form-page.component').then((m) => m.ProductFormPage),
+      },
+      {
+        path: 'suppliers',
+        loadComponent: () => import('./features/suppliers/suppliers-page.component').then((m) => m.SuppliersPage),
+      },
+      {
+        path: 'suppliers/new',
+        loadComponent: () => import('./features/suppliers/supplier-form-page.component').then((m) => m.SupplierFormPage),
+      },
+      {
+        path: 'suppliers/:id/edit',
+        loadComponent: () => import('./features/suppliers/supplier-form-page.component').then((m) => m.SupplierFormPage),
+      },
+      {
+        path: 'employees',
+        loadComponent: () => import('./features/employees/employees-page.component').then((m) => m.EmployeesPage),
+      },
+      {
+        path: 'employees/new',
+        loadComponent: () => import('./features/employees/employee-form-page.component').then((m) => m.EmployeeFormPage),
+      },
+      {
+        path: 'employees/:id/edit',
+        loadComponent: () => import('./features/employees/employee-form-page.component').then((m) => m.EmployeeFormPage),
+      },
       ...moduleRoutes,
     ],
   },

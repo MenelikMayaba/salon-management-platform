@@ -1,0 +1,258 @@
+<section class="sale-detail-page" aria-labelledby="sale-detail-title">
+  <header class="detail-heading">
+    <div>
+      <p class="section-label">Sales</p>
+      @if (sale(); as currentSale) {
+        <h1 id="sale-detail-title">{{ displaySaleNumber(currentSale) }}</h1>
+      } @else {
+        <h1 id="sale-detail-title">Sale detail</h1>
+      }
+      <p class="page-note">Line items, payments, refunds, and completion state.</p>
+    </div>
+    <a routerLink="/sales">Back to sales</a>
+  </header>
+
+  @if (loading()) {
+    <p class="loading-state" role="status">Loading sale…</p>
+  }
+  @if (errorMessage()) {
+    <div class="warning-panel" role="alert">
+      <h2>Sale could not be loaded</h2>
+      <p>{{ errorMessage() }}</p>
+      <button type="button" (click)="retry()">Try again</button>
+    </div>
+  }
+
+  @if (!loading() && sale(); as currentSale) {
+    <section class="summary-panel" aria-labelledby="sale-summary-title">
+      <header>
+        <div>
+          <h2 id="sale-summary-title">Sale summary</h2>
+          <p>
+            {{
+              currentSale.customerId === null
+                ? 'No customer recorded'
+                : 'Customer #' + currentSale.customerId
+            }}
+          </p>
+        </div>
+        <span class="sale-status" [class]="'sale-status ' + statusClass(currentSale.status)">
+          {{ currentSale.status }}
+        </span>
+      </header>
+      <dl class="sale-figures">
+        <div>
+          <dt>Total</dt>
+          <dd>{{ currentSale.totalAmount | currency: currencyCode() : 'symbol-narrow' }}</dd>
+        </div>
+        <div>
+          <dt>Paid</dt>
+          <dd>{{ currentSale.paidAmount | currency: currencyCode() : 'symbol-narrow' }}</dd>
+        </div>
+        <div>
+          <dt>Outstanding</dt>
+          <dd class="outstanding-amount">
+            {{ currentSale.outstandingAmount | currency: currencyCode() : 'symbol-narrow' }}
+          </dd>
+        </div>
+        <div>
+          <dt>Refunded</dt>
+          <dd>{{ currentSale.refundedAmount | currency: currencyCode() : 'symbol-narrow' }}</dd>
+        </div>
+        <div>
+          <dt>Payment state</dt>
+          <dd>{{ paymentState(currentSale) }}</dd>
+        </div>
+        <div>
+          <dt>Created</dt>
+          <dd>{{ currentSale.createdAt | date: 'medium' }}</dd>
+        </div>
+        @if (currentSale.completedAt) {
+          <div>
+            <dt>Completed</dt>
+            <dd>{{ currentSale.completedAt | date: 'medium' }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+
+    <section class="detail-panel" aria-labelledby="items-title">
+      <h2 id="items-title">Items</h2>
+      <div class="item-list">
+        @for (item of currentSale.items; track item.id) {
+          <article class="item-card">
+            <header>
+              <h3>{{ item.descriptionSnapshot }}</h3>
+              <span>{{ item.itemType }}</span>
+            </header>
+            <dl>
+              <div>
+                <dt>Quantity</dt>
+                <dd>{{ item.quantity }}</dd>
+              </div>
+              <div>
+                <dt>Unit price</dt>
+                <dd>{{ item.unitPrice | currency: currencyCode() : 'symbol-narrow' }}</dd>
+              </div>
+              <div>
+                <dt>Discount</dt>
+                <dd>{{ item.discountAmount | currency: currencyCode() : 'symbol-narrow' }}</dd>
+              </div>
+              <div>
+                <dt>Tax</dt>
+                <dd>{{ item.taxAmount | currency: currencyCode() : 'symbol-narrow' }}</dd>
+              </div>
+              <div>
+                <dt>Line total</dt>
+                <dd>{{ item.lineTotal | currency: currencyCode() : 'symbol-narrow' }}</dd>
+              </div>
+              @if (item.employeeId !== null) {
+                <div>
+                  <dt>Employee</dt>
+                  <dd>Employee #{{ item.employeeId }}</dd>
+                </div>
+              }
+            </dl>
+          </article>
+        }
+      </div>
+    </section>
+
+    <section class="detail-panel" aria-labelledby="payments-title">
+      <h2 id="payments-title">Payment history</h2>
+      @if (currentSale.payments.length === 0) {
+        <p class="empty-note">No payments have been recorded.</p>
+      }
+      @for (payment of currentSale.payments; track payment.id) {
+        <article class="history-card">
+          <header>
+            <h3>
+              {{ payment.paymentMethod }} ·
+              {{ payment.amount | currency: currencyCode() : 'symbol-narrow' }}
+            </h3>
+            <span>{{ payment.status }}</span>
+          </header>
+          <p>{{ payment.receivedAt | date: 'medium' }}</p>
+          <dl>
+            <div>
+              <dt>Tendered</dt>
+              <dd>{{ payment.amountTendered | currency: currencyCode() : 'symbol-narrow' }}</dd>
+            </div>
+            <div>
+              <dt>Change</dt>
+              <dd>{{ payment.changeAmount | currency: currencyCode() : 'symbol-narrow' }}</dd>
+            </div>
+            @if (payment.referenceNumber) {
+              <div>
+                <dt>Reference</dt>
+                <dd>{{ payment.referenceNumber }}</dd>
+              </div>
+            }
+          </dl>
+        </article>
+      }
+    </section>
+
+    @if (currentSale.refunds.length > 0) {
+      <section class="detail-panel" aria-labelledby="refunds-title">
+        <h2 id="refunds-title">Refund history</h2>
+        @for (refund of currentSale.refunds; track refund.id) {
+          <article class="history-card">
+            <header>
+              <h3>{{ refund.amount | currency: currencyCode() : 'symbol-narrow' }}</h3>
+              <span>{{ refund.status }}</span>
+            </header>
+            <p>{{ refund.refundedAt | date: 'medium' }} · {{ refund.paymentMethod }}</p>
+            @if (refund.reason) {
+              <p>{{ refund.reason }}</p>
+            }
+          </article>
+        }
+      </section>
+    }
+
+    @if (canCapturePayment()) {
+      <form
+        [formGroup]="paymentForm"
+        (ngSubmit)="submitPayment()"
+        class="detail-panel payment-form"
+      >
+        <h2>Capture payment</h2>
+        <label for="paymentMethod">Payment method</label>
+        <select id="paymentMethod" formControlName="paymentMethod">
+          <option value="CASH">Cash</option>
+          <option value="CARD">Card</option>
+          <option value="EFT">EFT</option>
+          <option value="OTHER">Other</option>
+        </select>
+        <label for="amount">Amount applied to sale</label>
+        <input id="amount" type="number" min="0.01" step="0.01" formControlName="amount" />
+        @if (paymentForm.value.paymentMethod === 'CASH') {
+          <label for="amountTendered">Cash tendered <span>optional</span></label>
+          <input
+            id="amountTendered"
+            type="number"
+            min="0"
+            step="0.01"
+            formControlName="amountTendered"
+          />
+          @if (cashChangePreview() !== null) {
+            <p class="change-preview" [class.negative-change]="cashChangePreview()! < 0">
+              Change due: {{ cashChangePreview() | currency: currencyCode() : 'symbol-narrow' }}
+            </p>
+          }
+        }
+        <label for="referenceNumber">Reference <span>optional</span></label>
+        <input id="referenceNumber" formControlName="referenceNumber" />
+        @if (paymentErrorMessage()) {
+          <div class="warning-panel inline-warning" role="alert">{{ paymentErrorMessage() }}</div>
+        }
+        <div class="form-actions">
+          <button type="submit" [disabled]="isPaymentSubmitting()">
+            {{ isPaymentSubmitting() ? 'Saving payment…' : 'Save payment' }}
+          </button>
+        </div>
+      </form>
+    }
+
+    @if (canWriteSales() && currentSale.status === 'DRAFT') {
+      <section class="detail-panel completion-panel" aria-labelledby="completion-title">
+        <h2 id="completion-title">Completion</h2>
+        @if (completionBlocked()) {
+          <p>Pay the outstanding balance before completing this sale.</p>
+        } @else {
+          @if (!confirmingCompletion()) {
+            <button
+              type="button"
+              (click)="requestCompletionConfirmation()"
+              [disabled]="isCompleting()"
+            >
+              Complete sale
+            </button>
+          } @else {
+            <div class="warning-panel inline-warning" role="alert">
+              <h3>Completion is irreversible</h3>
+              <p>
+                Completion records inventory, commission, and accounting effects. Continue only when
+                the sale is final.
+              </p>
+              <div class="form-actions">
+                <button type="button" (click)="cancelCompletionConfirmation()">Cancel</button>
+                <button type="button" (click)="confirmCompletion()" [disabled]="isCompleting()">
+                  {{ isCompleting() ? 'Completing…' : 'Confirm completion' }}
+                </button>
+              </div>
+            </div>
+          }
+        }
+      </section>
+    }
+
+    @if (completionErrorMessage()) {
+      <div class="warning-panel inline-warning" role="alert">{{ completionErrorMessage() }}</div>
+    }
+    @if (completionNotice()) {
+      <div class="notice-panel inline-notice" role="status">{{ completionNotice() }}</div>
+    }
+  }
+</section>

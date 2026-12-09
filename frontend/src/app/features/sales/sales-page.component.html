@@ -69,6 +69,7 @@
             </dl>
 
             <footer class="sale-card-footer">
+              <a class="view-sale-link" [routerLink]="['/sales', sale.id]">View sale</a>
               <span class="payment-state">{{ paymentState(sale) }}</span>
               @if (sale.completedAt) {
                 <span>Completed {{ sale.completedAt | date:'mediumDate' }}</span>

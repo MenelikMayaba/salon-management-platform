@@ -87,6 +87,8 @@ describe('SalesPage', () => {
     expect(text).toContain('250.00');
     expect(text).toContain('100.00');
     expect(text).toContain('150.00');
+    expect(text).toContain('View sale');
+    expect(fixture.nativeElement.querySelector('a[href="/sales/101"]')).not.toBeNull();
     expect(text).not.toContain('ZAR');
   });
 

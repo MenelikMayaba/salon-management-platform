@@ -1,0 +1,181 @@
+.sale-detail-page {
+  max-width: 72rem;
+}
+.detail-heading {
+  align-items: end;
+  border-bottom: 2px solid var(--color-ink);
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  padding-bottom: 1.3rem;
+}
+.detail-heading > a {
+  border: 1px solid var(--color-ink);
+  font-weight: 700;
+  padding: 0.7rem;
+}
+.section-label {
+  color: var(--color-secondary);
+  font-weight: 700;
+  margin: 0;
+}
+h1 {
+  font-size: clamp(2.4rem, 12vw, 5.2rem);
+  letter-spacing: -0.065em;
+  line-height: 0.9;
+  margin: 0;
+}
+.page-note,
+.empty-note {
+  color: var(--color-muted);
+}
+.summary-panel,
+.detail-panel,
+.warning-panel,
+.notice-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-ink);
+  margin-top: 1rem;
+  padding: 1rem;
+}
+.summary-panel {
+  box-shadow: var(--shadow-offset);
+}
+.summary-panel > header,
+.item-card header,
+.history-card header {
+  align-items: start;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+.summary-panel h2,
+.detail-panel h2,
+.item-card h3,
+.history-card h3 {
+  margin-top: 0;
+}
+.sale-status,
+.item-card header span,
+.history-card header span {
+  border: 1px solid var(--color-ink);
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 0.3rem 0.45rem;
+}
+.status-draft {
+  background: #fff7e8;
+}
+.status-completed {
+  background: #e7f6ed;
+}
+.status-voided,
+.status-refunded,
+.status-partially-refunded {
+  background: #f3f3f3;
+  color: var(--color-muted);
+}
+.sale-figures,
+.item-card dl,
+.history-card dl {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 0;
+}
+dt {
+  color: var(--color-muted);
+  font-size: 0.82rem;
+}
+dd {
+  font-weight: 750;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.outstanding-amount {
+  color: var(--color-primary-dark);
+}
+.item-list {
+  display: grid;
+  gap: 0.8rem;
+}
+.item-card,
+.history-card {
+  border: 1px solid var(--color-border);
+  padding: 0.8rem;
+}
+.loading-state {
+  border: 1px dashed var(--color-border);
+  margin-top: 1rem;
+  padding: 1rem;
+}
+.warning-panel {
+  border-left: 0.45rem solid var(--color-warning);
+}
+.inline-warning,
+.inline-notice {
+  box-shadow: none;
+  margin-top: 1rem;
+}
+label {
+  display: block;
+  font-weight: 700;
+  margin-top: 0.9rem;
+}
+input,
+select {
+  background: #fff;
+  border: 1px solid var(--color-ink);
+  font: inherit;
+  margin-top: 0.3rem;
+  min-height: 2.9rem;
+  padding: 0.65rem;
+  width: 100%;
+}
+.change-preview {
+  border: 1px solid var(--color-ink);
+  font-weight: 800;
+  padding: 0.7rem;
+}
+.negative-change {
+  color: #8a2f1d;
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+.form-actions button,
+.completion-panel > button,
+.warning-panel button {
+  background: var(--color-primary);
+  border: 1px solid var(--color-ink);
+  color: var(--color-surface);
+  font-weight: 700;
+  min-height: 2.9rem;
+  padding: 0.7rem 1rem;
+}
+.form-actions button[type='button']:first-child {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+@media (max-width: 640px) {
+  .detail-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .detail-heading > a {
+    text-align: center;
+  }
+  .sale-figures,
+  .item-card dl,
+  .history-card dl {
+    grid-template-columns: 1fr;
+  }
+  .form-actions,
+  .form-actions button {
+    width: 100%;
+  }
+}

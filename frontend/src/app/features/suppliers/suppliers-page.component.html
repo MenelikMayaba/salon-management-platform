@@ -1,0 +1,59 @@
+<section class="suppliers-page" aria-labelledby="suppliers-title">
+  <header class="page-heading">
+    <div>
+      <p class="section-label">Inventory</p>
+      <h1 id="suppliers-title">Suppliers</h1>
+      <p class="page-note">Supplier contact records used by purchasing.</p>
+    </div>
+    @if (canManageSuppliers()) {
+      <a class="primary-link" routerLink="/suppliers/new">New supplier</a>
+    }
+  </header>
+  @if (!canManageSuppliers()) {
+    <div class="notice-panel" role="alert">
+      <h2>Supplier management is not available</h2>
+      <p>Your role does not have access to supplier records.</p>
+    </div>
+  } @else {
+    @if (error()) {
+      <div class="warning-panel" role="alert">
+        <h2>Suppliers could not be loaded</h2>
+        <button type="button" (click)="retry()">Try again</button>
+      </div>
+    }
+    @if (loading()) {
+      <p class="loading-state" role="status">Loading suppliers…</p>
+    }
+    @if (!loading() && !error() && suppliers().length === 0) {
+      <div class="notice-panel">
+        <h2>No suppliers have been recorded</h2>
+        <p>Create suppliers before using purchasing workflows.</p>
+      </div>
+    }
+    @if (suppliers().length > 0) {
+      <div class="supplier-list">
+        @for (supplier of suppliers(); track supplier.id) {
+          <article class="supplier-card">
+            <header>
+              <h2>{{ supplier.name }}</h2>
+              <a [routerLink]="['/suppliers', supplier.id, 'edit']">Edit supplier</a>
+            </header>
+            <dl>
+              <div><dt>Contact person</dt><dd>{{ supplier.contactPerson || 'Not recorded' }}</dd></div>
+              <div><dt>Email</dt><dd>{{ supplier.email || 'Not recorded' }}</dd></div>
+              <div><dt>Phone</dt><dd>{{ supplier.phoneNumber || 'Not recorded' }}</dd></div>
+              <div><dt>Address</dt><dd>{{ supplier.address || 'Not recorded' }}</dd></div>
+            </dl>
+          </article>
+        }
+      </div>
+      @if (totalPages() > 1) {
+        <nav class="pagination" aria-label="Supplier pages">
+          <button type="button" (click)="previousPage()" [disabled]="page() === 0 || loading()">Previous</button>
+          <span>Page {{ page() + 1 }} of {{ totalPages() }} · {{ totalElements() }} suppliers</span>
+          <button type="button" (click)="nextPage()" [disabled]="page() + 1 >= totalPages() || loading()">Next</button>
+        </nav>
+      }
+    }
+  }
+</section>
