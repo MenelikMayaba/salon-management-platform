@@ -12,6 +12,7 @@ import za.co.salon.catalogue.dto.ProductRequest;
 import za.co.salon.catalogue.dto.ProductResponse;
 import za.co.salon.catalogue.entity.Product;
 import za.co.salon.catalogue.entity.ProductCategory;
+import za.co.salon.catalogue.entity.TaxCode;
 import za.co.salon.catalogue.repository.ProductCategoryRepository;
 import za.co.salon.catalogue.repository.ProductRepository;
 import za.co.salon.catalogue.repository.TaxCodeRepository;
@@ -23,6 +24,7 @@ import za.co.salon.shared.security.BusinessContext;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -63,6 +65,13 @@ public class ProductCatalogueService {
     }
 
     @Transactional(readOnly = true)
+    public ProductCategoryResponse getCategory(Long id) {
+        ProductCategory category = categoryRepository.findByIdAndBusinessId(id, businessContext.getBusinessId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product category not found"));
+        return toCategoryResponse(category);
+    }
+
+    @Transactional(readOnly = true)
     public Page<ProductCategoryResponse> listCategories(Pageable pageable) {
         return categoryRepository.findAllByBusinessId(businessContext.getBusinessId(), pageable)
                 .map(this::toCategoryResponse);
@@ -82,7 +91,7 @@ public class ProductCatalogueService {
     public ProductResponse createProduct(ProductRequest request) {
         Product product = new Product();
         product.setBusinessId(businessContext.getBusinessId());
-        applyProductRequest(product, request);
+        applyProductRequest(product, request, true);
         Product saved = productRepository.save(product);
         // Blueprint 3.6: every product gets its zero balance row at creation, so
         // the FOR UPDATE lock in stock movements always attaches to a real row -
@@ -97,6 +106,13 @@ public class ProductCatalogueService {
     }
 
     @Transactional(readOnly = true)
+    public ProductResponse getProduct(Long id) {
+        Product product = productRepository.findByIdAndBusinessId(id, businessContext.getBusinessId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
+        return toProductResponse(product, categoryNameOf(product));
+    }
+
+    @Transactional(readOnly = true)
     public Page<ProductResponse> listProducts(Pageable pageable) {
         Page<Product> page = productRepository.findAllByBusinessId(businessContext.getBusinessId(), pageable);
         Map<Long, String> categoryNames = batchFetchCategoryNames(page);
@@ -108,13 +124,21 @@ public class ProductCatalogueService {
         Product product = productRepository.findByIdAndBusinessId(id, businessContext.getBusinessId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
         authz.assertBusinessOwnership(product);
-        applyProductRequest(product, request);
+        applyProductRequest(product, request, false);
         return toProductResponse(productRepository.save(product), categoryNameOf(product));
     }
 
-    private void applyProductRequest(Product product, ProductRequest request) {
-        validateCategoryBelongsToBusiness(request.getCategoryId());
-        validateTaxCodeBelongsToBusiness(request.getTaxCodeId());
+    private void applyProductRequest(Product product, ProductRequest request, boolean creating) {
+        ProductCategory category = validateCategoryBelongsToBusiness(request.getCategoryId());
+        TaxCode taxCode = validateTaxCodeBelongsToBusiness(request.getTaxCodeId());
+        boolean categoryChanged = creating || !request.getCategoryId().equals(product.getCategoryId());
+        boolean taxCodeChanged = creating || !Objects.equals(request.getTaxCodeId(), product.getTaxCodeId());
+        if (categoryChanged && !category.isActive()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Product category is inactive");
+        }
+        if (taxCodeChanged && taxCode != null && !taxCode.isActive()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Tax code is inactive");
+        }
         product.setCategoryId(request.getCategoryId());
         product.setName(request.getName());
         product.setSku(request.getSku());
@@ -126,21 +150,19 @@ public class ProductCatalogueService {
         product.setActive(request.isActive());
     }
 
-    private void validateCategoryBelongsToBusiness(Long categoryId) {
-        if (categoryRepository.findByIdAndBusinessId(categoryId, businessContext.getBusinessId()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Product category does not exist in this business");
-        }
+    private ProductCategory validateCategoryBelongsToBusiness(Long categoryId) {
+        return categoryRepository.findByIdAndBusinessId(categoryId, businessContext.getBusinessId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Product category does not exist in this business"));
     }
 
-    private void validateTaxCodeBelongsToBusiness(Long taxCodeId) {
+    private za.co.salon.catalogue.entity.TaxCode validateTaxCodeBelongsToBusiness(Long taxCodeId) {
         if (taxCodeId == null) {
-            return;
+            return null;
         }
-        if (taxCodeRepository.findByIdAndBusinessId(taxCodeId, businessContext.getBusinessId()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Tax code does not exist in this business");
-        }
+        return taxCodeRepository.findByIdAndBusinessId(taxCodeId, businessContext.getBusinessId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Tax code does not exist in this business"));
     }
 
     /**

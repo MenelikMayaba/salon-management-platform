@@ -287,7 +287,13 @@ public class SaleService {
     @Transactional
     public SaleResponse complete(Long saleId) {
         Long businessId = businessContext.getBusinessId();
-        Sale sale = loadOwned(saleId);
+        Sale sale = loadOwnedForUpdate(saleId);
+        if (sale.getStatus() == Sale.Status.COMPLETED) {
+            return toDetailResponse(sale,
+                    saleItemRepository.findAllBySaleId(saleId),
+                    paymentRepository.findAllBySaleIdOrderByReceivedAtAsc(saleId),
+                    refundRepository.findAllBySaleIdOrderByRefundedAtAsc(saleId));
+        }
         if (sale.getStatus() != Sale.Status.DRAFT) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Only a DRAFT sale can be completed; this sale is " + sale.getStatus());
@@ -352,7 +358,7 @@ public class SaleService {
      */
     @Transactional
     public SaleResponse voidSale(Long saleId) {
-        Sale sale = loadOwned(saleId);
+        Sale sale = loadOwnedForUpdate(saleId);
         if (sale.getStatus() != Sale.Status.DRAFT) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Only a DRAFT sale can be voided; this sale is " + sale.getStatus());
@@ -839,6 +845,13 @@ public class SaleService {
 
     private Sale loadOwned(Long id) {
         Sale sale = saleRepository.findByIdAndBusinessId(id, businessContext.getBusinessId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sale not found"));
+        authz.assertBusinessOwnership(sale);
+        return sale;
+    }
+
+    private Sale loadOwnedForUpdate(Long id) {
+        Sale sale = saleRepository.findLockedByIdAndBusinessId(id, businessContext.getBusinessId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sale not found"));
         authz.assertBusinessOwnership(sale);
         return sale;

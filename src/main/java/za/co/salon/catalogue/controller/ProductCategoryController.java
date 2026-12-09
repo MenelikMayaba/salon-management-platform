@@ -39,6 +39,12 @@ public class ProductCategoryController {
         return catalogueService.listCategories(pageable);
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize("@authz.requireMembership()")
+    public ProductCategoryResponse getById(@PathVariable Long id) {
+        return catalogueService.getCategory(id);
+    }
+
     @PutMapping("/{id}")
     @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
     public ProductCategoryResponse update(@PathVariable Long id, @Valid @RequestBody ProductCategoryRequest request) {

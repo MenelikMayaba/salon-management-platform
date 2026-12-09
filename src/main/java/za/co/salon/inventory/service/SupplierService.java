@@ -46,6 +46,11 @@ public class SupplierService {
                 .map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
+    public SupplierResponse get(Long id) {
+        return toResponse(loadOwned(id));
+    }
+
     @Transactional
     public SupplierResponse update(Long id, SupplierRequest request) {
         Supplier supplier = loadOwned(id);

@@ -113,6 +113,60 @@ class SupplierIntegrationTest {
         assertThat(bUpdate.getResponse().getStatus()).isIn(403, 404);
     }
 
+
+    @Test
+    void supplierDetailIsTenantScoped() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String tokenA = api.registerUser(TestApiHelper.uniqueEmail("supplier.detail.a"));
+        api.createBusiness(tokenA, "Supplier Detail A");
+
+        MvcResult created = mockMvc.perform(post("/api/v1/suppliers")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Detail Supplier\",\"contactPerson\":\"Naledi\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long id = extractId(created.getResponse().getContentAsString());
+
+        MvcResult detail = mockMvc.perform(get("/api/v1/suppliers/" + id)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(detail.getResponse().getContentAsString()).contains("Detail Supplier");
+        assertThat(detail.getResponse().getContentAsString()).contains("Naledi");
+
+        String tokenB = api.registerUser(TestApiHelper.uniqueEmail("supplier.detail.b"));
+        api.createBusiness(tokenB, "Supplier Detail B");
+        MvcResult foreignDetail = mockMvc.perform(get("/api/v1/suppliers/" + id)
+                        .header("Authorization", "Bearer " + tokenB))
+                .andReturn();
+        assertThat(foreignDetail.getResponse().getStatus()).isIn(403, 404);
+        assertThat(foreignDetail.getResponse().getContentAsString()).doesNotContain("Detail Supplier");
+    }
+
+    @Test
+    void receptionistCannotReadSupplierDetail() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String ownerToken = api.registerUser(TestApiHelper.uniqueEmail("supplier.detail.owner"));
+        api.createBusiness(ownerToken, "Supplier Detail Gate");
+        String receptionistEmail = TestApiHelper.uniqueEmail("supplier.detail.receptionist");
+        String receptionistToken = api.registerUser(receptionistEmail);
+        api.addMember(ownerToken, receptionistEmail, "RECEPTIONIST");
+
+        MvcResult created = mockMvc.perform(post("/api/v1/suppliers")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Restricted Supplier\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long id = extractId(created.getResponse().getContentAsString());
+
+        MvcResult result = mockMvc.perform(get("/api/v1/suppliers/" + id)
+                        .header("Authorization", "Bearer " + receptionistToken))
+                .andReturn();
+        assertThat(result.getResponse().getStatus()).isIn(401, 403);
+    }
+
     private long extractId(String json) {
         int index = json.indexOf("\"id\":");
         int start = index + 5;

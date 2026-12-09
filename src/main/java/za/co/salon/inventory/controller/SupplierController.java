@@ -43,6 +43,12 @@ public class SupplierController {
         return supplierService.list(pageable);
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
+    public SupplierResponse getById(@PathVariable Long id) {
+        return supplierService.get(id);
+    }
+
     @PutMapping("/{id}")
     @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
     public SupplierResponse update(@PathVariable Long id, @Valid @RequestBody SupplierRequest request) {

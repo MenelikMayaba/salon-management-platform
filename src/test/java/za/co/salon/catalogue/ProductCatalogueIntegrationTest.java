@@ -155,6 +155,142 @@ class ProductCatalogueIntegrationTest {
                 .isEqualTo(countSmall);
     }
 
+    @Test
+    void productAndCategoryDetailsAreTenantScoped() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String tokenA = api.registerUser(TestApiHelper.uniqueEmail("prod.detail.a"));
+        api.createBusiness(tokenA, "Product Detail A");
+        long categoryId = createCategory(tokenA, "DetailCat");
+        MvcResult created = mockMvc.perform(post("/api/v1/products")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId
+                                + ",\"name\":\"Detail Shampoo\",\"sellingPrice\":99.0000}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long productId = extractId(created.getResponse().getContentAsString());
+
+        mockMvc.perform(get("/api/v1/products/" + productId)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/product-categories/" + categoryId)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk());
+
+        String tokenB = api.registerUser(TestApiHelper.uniqueEmail("prod.detail.b"));
+        api.createBusiness(tokenB, "Product Detail B");
+        MvcResult foreignProduct = mockMvc.perform(get("/api/v1/products/" + productId)
+                        .header("Authorization", "Bearer " + tokenB))
+                .andReturn();
+        MvcResult foreignCategory = mockMvc.perform(get("/api/v1/product-categories/" + categoryId)
+                        .header("Authorization", "Bearer " + tokenB))
+                .andReturn();
+        assertThat(foreignProduct.getResponse().getStatus()).isIn(403, 404);
+        assertThat(foreignCategory.getResponse().getStatus()).isIn(403, 404);
+    }
+
+    @Test
+    void inactiveCategoryAndTaxCodeAreRejectedOnProductCreate() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("prod.inactive"));
+        api.createBusiness(token, "Inactive Product Salon");
+        long inactiveCategoryId = createCategory(token, "InactiveCat");
+        mockMvc.perform(put("/api/v1/product-categories/" + inactiveCategoryId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"InactiveCat\",\"active\":false}"))
+                .andExpect(status().isOk());
+
+        MvcResult categoryResult = mockMvc.perform(post("/api/v1/products")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + inactiveCategoryId
+                                + ",\"name\":\"Inactive category product\",\"sellingPrice\":100.0000}"))
+                .andReturn();
+        assertThat(categoryResult.getResponse().getStatus()).isEqualTo(422);
+
+        long activeCategoryId = createCategory(token, "ActiveCat");
+        MvcResult tax = mockMvc.perform(post("/api/v1/tax-codes")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Inactive VAT\",\"rate\":15.0000,\"taxType\":\"VAT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long taxId = extractId(tax.getResponse().getContentAsString());
+        mockMvc.perform(put("/api/v1/tax-codes/" + taxId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Inactive VAT\",\"rate\":15.0000,\"taxType\":\"VAT\",\"active\":false}"))
+                .andExpect(status().isOk());
+
+        MvcResult taxResult = mockMvc.perform(post("/api/v1/products")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + activeCategoryId
+                                + ",\"name\":\"Inactive tax product\",\"sellingPrice\":100.0000"
+                                + ",\"taxCodeId\":" + taxId + "}"))
+                .andReturn();
+        assertThat(taxResult.getResponse().getStatus()).isEqualTo(422);
+    }
+
+    @Test
+    void unchangedInactiveDependenciesAreAllowedButNewlySelectedOnesAreRejectedOnUpdate() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("prod.historical"));
+        api.createBusiness(token, "Historical Product Salon");
+        long categoryId = createCategory(token, "HistoricalCat");
+        MvcResult tax = mockMvc.perform(post("/api/v1/tax-codes")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Historical VAT\",\"rate\":15.0000,\"taxType\":\"VAT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long taxId = extractId(tax.getResponse().getContentAsString());
+        MvcResult created = mockMvc.perform(post("/api/v1/products")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId
+                                + ",\"name\":\"Historical product\",\"sellingPrice\":100.0000"
+                                + ",\"taxCodeId\":" + taxId + "}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long productId = extractId(created.getResponse().getContentAsString());
+
+        mockMvc.perform(put("/api/v1/product-categories/" + categoryId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"HistoricalCat\",\"active\":false}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/tax-codes/" + taxId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Historical VAT\",\"rate\":15.0000,\"taxType\":\"VAT\",\"active\":false}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/v1/products/" + productId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId
+                                + ",\"name\":\"Historical product updated\",\"sellingPrice\":120.0000"
+                                + ",\"taxCodeId\":" + taxId + ",\"active\":true}"))
+                .andExpect(status().isOk());
+
+        long otherInactiveCategoryId = createCategory(token, "OtherInactiveCat");
+        mockMvc.perform(put("/api/v1/product-categories/" + otherInactiveCategoryId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"OtherInactiveCat\",\"active\":false}"))
+                .andExpect(status().isOk());
+        MvcResult switched = mockMvc.perform(put("/api/v1/products/" + productId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + otherInactiveCategoryId
+                                + ",\"name\":\"Historical product switched\",\"sellingPrice\":120.0000"
+                                + ",\"taxCodeId\":" + taxId + ",\"active\":true}"))
+                .andReturn();
+        assertThat(switched.getResponse().getStatus()).isEqualTo(422);
+    }
+
     private long createCategory(String token, String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/product-categories")
                         .header("Authorization", "Bearer " + token)
