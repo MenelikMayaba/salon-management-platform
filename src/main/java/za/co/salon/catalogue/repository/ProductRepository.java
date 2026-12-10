@@ -12,4 +12,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     Optional<Product> findByIdAndBusinessId(Long id, Long businessId);
 
     Page<Product> findAllByBusinessId(Long businessId, Pageable pageable);
+
+    Page<Product> findAllByBusinessIdAndTrackInventoryTrue(Long businessId, Pageable pageable);
 }

@@ -1,6 +1,8 @@
 package za.co.salon.inventory.controller;
 
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,13 +15,12 @@ import org.springframework.web.bind.annotation.RestController;
 import za.co.salon.inventory.dto.AdjustmentRequest;
 import za.co.salon.inventory.dto.InventoryBalanceResponse;
 import za.co.salon.inventory.dto.MovementResponse;
+import za.co.salon.inventory.dto.OpeningBalanceRequest;
 import za.co.salon.inventory.entity.InventoryMovement;
 import za.co.salon.inventory.service.InventoryQueryService;
 import za.co.salon.inventory.service.InventoryService;
 import za.co.salon.shared.security.BusinessContext;
 import za.co.salon.shared.security.SecurityUtils;
-
-import java.util.List;
 
 /**
  * Inventory reads are staff-wide (the front desk needs stock levels); manual
@@ -43,14 +44,22 @@ public class InventoryController {
 
     @GetMapping
     @PreAuthorize("@authz.requireMembership()")
-    public List<InventoryBalanceResponse> list() {
-        return queryService.listBalances();
+    public Page<InventoryBalanceResponse> list(Pageable pageable) {
+        return queryService.listBalances(pageable);
     }
 
     @GetMapping("/{productId}/movements")
     @PreAuthorize("@authz.requireMembership()")
-    public List<MovementResponse> movements(@PathVariable Long productId) {
-        return queryService.movementsForProduct(productId);
+    public Page<MovementResponse> movements(@PathVariable Long productId, Pageable pageable) {
+        return queryService.movementsForProduct(productId, pageable);
+    }
+
+    @PostMapping("/opening-balances")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
+    public void openingBalance(@Valid @RequestBody OpeningBalanceRequest request) {
+        inventoryService.recordOpeningBalance(businessContext.getBusinessId(), request.getProductId(),
+                request.getQuantity(), request.getUnitCost(), SecurityUtils.currentUserId());
     }
 
     @PostMapping("/adjustments")

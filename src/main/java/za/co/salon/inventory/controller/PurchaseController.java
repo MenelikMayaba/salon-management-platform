@@ -55,6 +55,12 @@ public class PurchaseController {
         return purchaseService.receive(id);
     }
 
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
+    public PurchaseResponse cancel(@PathVariable Long id) {
+        return purchaseService.cancel(id);
+    }
+
     @PostMapping("/{id}/pay")
     @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
     public PurchaseResponse pay(@PathVariable Long id, @Valid @RequestBody PayPurchaseRequest request) {

@@ -5,6 +5,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import za.co.salon.catalogue.entity.Product;
+import za.co.salon.catalogue.repository.ProductRepository;
+import za.co.salon.finance.posting.JournalPostingService;
+import za.co.salon.finance.posting.LineSpec;
 import za.co.salon.inventory.entity.InventoryMovement;
 import za.co.salon.inventory.entity.ProductStockBalance;
 import za.co.salon.inventory.repository.InventoryMovementRepository;
@@ -12,6 +16,7 @@ import za.co.salon.inventory.repository.ProductStockBalanceRepository;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,13 +35,85 @@ public class InventoryService {
     private final ProductStockBalanceRepository balanceRepository;
     private final za.co.salon.audit.AuditService auditService;
     private final InventoryMovementRepository movementRepository;
+    private final ProductRepository productRepository;
+    private final JournalPostingService postingService;
 
     public InventoryService(ProductStockBalanceRepository balanceRepository,
                             InventoryMovementRepository movementRepository,
-                            za.co.salon.audit.AuditService auditService) {
+                            za.co.salon.audit.AuditService auditService,
+                            ProductRepository productRepository,
+                            JournalPostingService postingService) {
         this.balanceRepository = balanceRepository;
         this.auditService = auditService;
         this.movementRepository = movementRepository;
+        this.productRepository = productRepository;
+        this.postingService = postingService;
+    }
+
+    /**
+     * Records the one-time opening stock position for a tracked product. The
+     * balance row is locked before the eligibility checks so concurrent opening
+     * attempts serialize. Eligibility is deliberately strict: zero current stock
+     * and no prior movements. Later corrections must use a differently designed
+     * adjustment workflow, never a second opening balance.
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void recordOpeningBalance(Long businessId, Long productId, BigDecimal quantity,
+                                     BigDecimal unitCost, Long createdByUserId) {
+        Optional<Product> foundProduct = productRepository.findByIdAndBusinessId(productId, businessId);
+        if (foundProduct.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found");
+        }
+        Product product = foundProduct.get();
+        if (!product.isTrackInventory()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Opening stock can only be recorded for inventory-tracked products");
+        }
+        if (quantity == null || quantity.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Opening quantity must be greater than zero");
+        }
+        if (unitCost == null || unitCost.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Opening unit cost must be greater than zero");
+        }
+
+        ProductStockBalance balance = balanceRepository.findForUpdate(businessId, productId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "No stock balance row for product " + productId));
+        if (balance.getQuantityOnHand().compareTo(BigDecimal.ZERO) != 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Opening stock can only be recorded while quantity on hand is zero");
+        }
+        if (movementRepository.existsByBusinessIdAndProductId(businessId, productId)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Opening stock cannot be recorded after inventory movements exist");
+        }
+
+        BigDecimal normalizedQuantity = quantity.setScale(4, RoundingMode.HALF_UP);
+        BigDecimal normalizedUnitCost = unitCost.setScale(4, RoundingMode.HALF_UP);
+        balance.setQuantityOnHand(normalizedQuantity);
+        balance.setAverageUnitCost(normalizedUnitCost);
+        balanceRepository.save(balance);
+
+        InventoryMovement movement = new InventoryMovement();
+        movement.setBusinessId(businessId);
+        movement.setProductId(productId);
+        movement.setMovementType(InventoryMovement.MovementType.OPENING_BALANCE);
+        movement.setQuantityChange(normalizedQuantity);
+        movement.setUnitCost(normalizedUnitCost);
+        movement.setReferenceType("PRODUCT");
+        movement.setReferenceId(productId);
+        movement.setNote("Opening stock");
+        movement.setCreatedBy(createdByUserId);
+        movementRepository.save(movement);
+
+        BigDecimal openingValue = normalizedQuantity.multiply(normalizedUnitCost).setScale(4, RoundingMode.HALF_UP);
+        List<LineSpec> lines = new ArrayList<>();
+        lines.add(new LineSpec("1200", openingValue, BigDecimal.ZERO, "Opening inventory"));
+        lines.add(new LineSpec("3000", BigDecimal.ZERO, openingValue, "Opening inventory contribution"));
+        postingService.post(businessId, "PRODUCT_OPENING_BALANCE", productId, Instant.now(),
+                "Opening stock for product " + productId, lines, createdByUserId);
     }
 
     /**

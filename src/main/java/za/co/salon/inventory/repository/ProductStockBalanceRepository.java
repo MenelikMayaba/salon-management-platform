@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import za.co.salon.inventory.entity.ProductStockBalance;
 
+import java.util.List;
+import java.util.List;
 import java.util.Optional;
 
 public interface ProductStockBalanceRepository extends JpaRepository<ProductStockBalance, Long> {
@@ -14,6 +16,8 @@ public interface ProductStockBalanceRepository extends JpaRepository<ProductStoc
     Optional<ProductStockBalance> findByBusinessIdAndProductId(Long businessId, Long productId);
 
     java.util.List<ProductStockBalance> findAllByBusinessId(Long businessId);
+
+    List<ProductStockBalance> findAllByBusinessIdAndProductIdIn(Long businessId, List<Long> productIds);
 
     /**
      * SELECT ... FOR UPDATE on the balance row - the serialization point that

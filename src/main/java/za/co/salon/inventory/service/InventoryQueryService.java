@@ -1,5 +1,8 @@
 package za.co.salon.inventory.service;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,14 +17,18 @@ import za.co.salon.inventory.repository.InventoryMovementRepository;
 import za.co.salon.inventory.repository.ProductStockBalanceRepository;
 import za.co.salon.shared.security.BusinessContext;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Inventory read paths. Product names and reorder levels are batch-fetched in
- * one query (blueprint rule 15) - never a repository call per row.
+ * Inventory read paths. Product pages are loaded once and their balance rows are
+ * batch-fetched in one query (blueprint rule 15) - never a repository call per row.
  */
 @Service
 public class InventoryQueryService {
@@ -41,60 +48,83 @@ public class InventoryQueryService {
         this.businessContext = businessContext;
     }
 
+    /**
+     * Stock visibility is limited to tracked products. Every product owns a
+     * balance row for locking reasons, but non-tracked rows are not operational
+     * inventory and would only add misleading zero rows to this page.
+     */
     @Transactional(readOnly = true)
-    public List<InventoryBalanceResponse> listBalances() {
+    public Page<InventoryBalanceResponse> listBalances(Pageable pageable) {
         Long businessId = businessContext.getBusinessId();
-        List<ProductStockBalance> balances = balanceRepository.findAllByBusinessId(businessId);
+        Page<Product> productPage = productRepository
+                .findAllByBusinessIdAndTrackInventoryTrue(businessId, pageable);
 
         List<Long> productIds = new ArrayList<>();
-        for (ProductStockBalance balance : balances) {
-            productIds.add(balance.getProductId());
+        for (Product product : productPage.getContent()) {
+            productIds.add(product.getId());
         }
-        Map<Long, Product> productsById = new HashMap<>();
-        for (Product product : productRepository.findAllById(productIds)) {
-            productsById.put(product.getId(), product);
+
+        Map<Long, ProductStockBalance> balancesByProductId = new HashMap<>();
+        Set<Long> productIdsWithMovements = new HashSet<>();
+        if (!productIds.isEmpty()) {
+            List<ProductStockBalance> balances = balanceRepository
+                    .findAllByBusinessIdAndProductIdIn(businessId, productIds);
+            for (ProductStockBalance balance : balances) {
+                balancesByProductId.put(balance.getProductId(), balance);
+            }
+            for (Long productId : movementRepository.findProductIdsWithMovements(businessId, productIds)) {
+                productIdsWithMovements.add(productId);
+            }
         }
 
         List<InventoryBalanceResponse> responses = new ArrayList<>();
-        for (ProductStockBalance balance : balances) {
-            Product product = productsById.get(balance.getProductId());
+        for (Product product : productPage.getContent()) {
+            ProductStockBalance balance = balancesByProductId.get(product.getId());
+            BigDecimal quantityOnHand = balance == null ? BigDecimal.ZERO : balance.getQuantityOnHand();
+            BigDecimal averageUnitCost = balance == null ? BigDecimal.ZERO : balance.getAverageUnitCost();
+
             InventoryBalanceResponse response = new InventoryBalanceResponse();
-            response.setProductId(balance.getProductId());
-            response.setProductName(product == null ? null : product.getName());
-            response.setQuantityOnHand(balance.getQuantityOnHand());
-            response.setAverageUnitCost(balance.getAverageUnitCost());
-            java.math.BigDecimal reorderLevel = product == null ? java.math.BigDecimal.ZERO : product.getReorderLevel();
-            response.setReorderLevel(reorderLevel);
-            // Blueprint: on_hand <= reorder_level. The reorderLevel > 0 guard keeps
-            // products without a configured level out of the low-stock noise.
-            response.setLowStock(reorderLevel.compareTo(java.math.BigDecimal.ZERO) > 0
-                    && balance.getQuantityOnHand().compareTo(reorderLevel) <= 0);
+            response.setProductId(product.getId());
+            response.setProductName(product.getName());
+            response.setQuantityOnHand(quantityOnHand);
+            response.setAverageUnitCost(averageUnitCost);
+            response.setStockValue(quantityOnHand.multiply(averageUnitCost).setScale(4, RoundingMode.HALF_UP));
+            response.setReorderLevel(product.getReorderLevel());
+            response.setActive(product.isActive());
+            response.setLowStock(product.getReorderLevel().compareTo(BigDecimal.ZERO) > 0
+                    && quantityOnHand.compareTo(product.getReorderLevel()) <= 0);
+            response.setOpeningBalanceEligible(quantityOnHand.compareTo(BigDecimal.ZERO) == 0
+                    && !productIdsWithMovements.contains(product.getId()));
             responses.add(response);
         }
-        return responses;
+        return new PageImpl<>(responses, pageable, productPage.getTotalElements());
     }
 
     @Transactional(readOnly = true)
-    public List<MovementResponse> movementsForProduct(Long productId) {
+    public Page<MovementResponse> movementsForProduct(Long productId, Pageable pageable) {
         Long businessId = businessContext.getBusinessId();
         productRepository.findByIdAndBusinessId(productId, businessId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
-        List<InventoryMovement> movements = movementRepository
-                .findAllByBusinessIdAndProductIdOrderByIdDesc(businessId, productId);
+        Page<InventoryMovement> movementPage = movementRepository
+                .findAllByBusinessIdAndProductId(businessId, productId, pageable);
         List<MovementResponse> responses = new ArrayList<>();
-        for (InventoryMovement movement : movements) {
-            MovementResponse response = new MovementResponse();
-            response.setId(movement.getId());
-            response.setProductId(movement.getProductId());
-            response.setMovementType(movement.getMovementType().name());
-            response.setQuantityChange(movement.getQuantityChange());
-            response.setUnitCost(movement.getUnitCost());
-            response.setReferenceType(movement.getReferenceType());
-            response.setReferenceId(movement.getReferenceId());
-            response.setNote(movement.getNote());
-            response.setCreatedAt(movement.getCreatedAt());
-            responses.add(response);
+        for (InventoryMovement movement : movementPage.getContent()) {
+            responses.add(toMovementResponse(movement));
         }
-        return responses;
+        return new PageImpl<>(responses, pageable, movementPage.getTotalElements());
+    }
+
+    private MovementResponse toMovementResponse(InventoryMovement movement) {
+        MovementResponse response = new MovementResponse();
+        response.setId(movement.getId());
+        response.setProductId(movement.getProductId());
+        response.setMovementType(movement.getMovementType().name());
+        response.setQuantityChange(movement.getQuantityChange());
+        response.setUnitCost(movement.getUnitCost());
+        response.setReferenceType(movement.getReferenceType());
+        response.setReferenceId(movement.getReferenceId());
+        response.setNote(movement.getNote());
+        response.setCreatedAt(movement.getCreatedAt());
+        return response;
     }
 }

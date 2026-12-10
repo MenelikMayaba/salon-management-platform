@@ -13,6 +13,9 @@ public class InventoryBalanceResponse {
     private String productName;
     private BigDecimal quantityOnHand;
     private BigDecimal averageUnitCost;
+    private BigDecimal stockValue;
     private BigDecimal reorderLevel;
+    private boolean active;
     private boolean lowStock;
+    private boolean openingBalanceEligible;
 }

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import za.co.salon.catalogue.dto.ProductCreateRequest;
 import za.co.salon.catalogue.dto.ProductRequest;
 import za.co.salon.catalogue.dto.ProductResponse;
 import za.co.salon.catalogue.service.ProductCatalogueService;
@@ -29,7 +30,7 @@ public class ProductController {
 
     @PostMapping
     @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
-    public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductRequest request) {
+    public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(catalogueService.createProduct(request));
     }
 

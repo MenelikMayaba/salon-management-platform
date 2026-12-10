@@ -98,6 +98,14 @@ public class PurchaseService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                             "Product not found in this business"));
             authz.assertBusinessOwnership(product);
+            if (!product.isActive()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Inactive products cannot be purchased for stock receipt");
+            }
+            if (!product.isTrackInventory()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Only inventory-tracked products can be purchased for stock receipt");
+            }
 
             BigDecimal quantity = itemRequest.getQuantity().setScale(4, RoundingMode.HALF_UP);
             BigDecimal unitCost = itemRequest.getUnitCost().setScale(4, RoundingMode.HALF_UP);
@@ -173,7 +181,7 @@ public class PurchaseService {
      */
     @Transactional
     public PurchaseResponse receive(Long purchaseId) {
-        Purchase purchase = loadOwned(purchaseId);
+        Purchase purchase = loadOwnedForUpdate(purchaseId);
         if (purchase.getStatus() != Purchase.Status.DRAFT) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Only a DRAFT purchase can be received; this purchase is " + purchase.getStatus());
@@ -208,13 +216,29 @@ public class PurchaseService {
     }
 
     /**
+     * Cancels an un-received draft. No stock movement or ledger entry is needed
+     * because a draft has no inventory or accounting effect yet.
+     */
+    @Transactional
+    public PurchaseResponse cancel(Long purchaseId) {
+        Purchase purchase = loadOwnedForUpdate(purchaseId);
+        if (purchase.getStatus() != Purchase.Status.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Only a DRAFT purchase can be cancelled; this purchase is " + purchase.getStatus());
+        }
+        purchase.setStatus(Purchase.Status.CANCELLED);
+        purchaseRepository.save(purchase);
+        return toResponse(purchase, purchaseItemRepository.findAllByPurchaseId(purchaseId), null, null);
+    }
+
+    /**
      * Payment against the supplier balance: DR 2000 Accounts Payable /
      * CR 1000 cash or 1010 bank. Overpayment beyond the outstanding balance
      * is rejected; reaching zero flips the purchase to PAID.
      */
     @Transactional
     public PurchaseResponse pay(Long purchaseId, PayPurchaseRequest request) {
-        Purchase purchase = loadOwned(purchaseId);
+        Purchase purchase = loadOwnedForUpdate(purchaseId);
         if (purchase.getStatus() != Purchase.Status.RECEIVED && purchase.getStatus() != Purchase.Status.PAID) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Only a received purchase can be paid; this purchase is " + purchase.getStatus());
@@ -249,6 +273,13 @@ public class PurchaseService {
 
     private Purchase loadOwned(Long id) {
         Purchase purchase = purchaseRepository.findByIdAndBusinessId(id, businessContext.getBusinessId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase not found"));
+        authz.assertBusinessOwnership(purchase);
+        return purchase;
+    }
+
+    private Purchase loadOwnedForUpdate(Long id) {
+        Purchase purchase = purchaseRepository.findForUpdate(id, businessContext.getBusinessId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase not found"));
         authz.assertBusinessOwnership(purchase);
         return purchase;

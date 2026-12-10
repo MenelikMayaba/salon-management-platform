@@ -109,6 +109,78 @@ class PurchaseIntegrationTest {
         assertThat(result.getResponse().getStatus()).isIn(403, 401);
     }
 
+    @Test
+    void inactiveAndNonTrackedProductsCannotBePurchasedForStockReceipt() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("purchase.product.rules"));
+        api.createBusiness(token, "Purchase Product Rules Salon");
+        long supplierId = createSupplier(token, "BeautyWholesale");
+        long inactiveProductId = createProduct(token, "Inactive shampoo", false, true);
+        long nonTrackedProductId = createProduct(token, "Untracked shampoo", true, false);
+
+        assertCreateRejected(token, supplierId, inactiveProductId);
+        assertCreateRejected(token, supplierId, nonTrackedProductId);
+    }
+
+    @Test
+    void draftPurchaseCanBeCancelledButCannotThenBeReceived() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("purchase.cancel"));
+        api.createBusiness(token, "Purchase Cancel Salon");
+        long supplierId = createSupplier(token, "BeautyWholesale");
+        long productId = createProduct(token, "Shampoo");
+        long purchaseId = createPurchase(token, supplierId, productId);
+
+        mockMvc.perform(post("/api/v1/purchases/" + purchaseId + "/cancel")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("CANCELLED"));
+
+        MvcResult receiveResult = mockMvc.perform(post("/api/v1/purchases/" + purchaseId + "/receive")
+                        .header("Authorization", "Bearer " + token))
+                .andReturn();
+        assertThat(receiveResult.getResponse().getStatus()).isEqualTo(422);
+    }
+
+    @Test
+    void receivedPurchaseCannotBeCancelled() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("purchase.cancel.received"));
+        api.createBusiness(token, "Purchase Cancel Received Salon");
+        long supplierId = createSupplier(token, "BeautyWholesale");
+        long productId = createProduct(token, "Shampoo");
+        long purchaseId = createPurchase(token, supplierId, productId);
+        mockMvc.perform(post("/api/v1/purchases/" + purchaseId + "/receive")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        MvcResult cancelResult = mockMvc.perform(post("/api/v1/purchases/" + purchaseId + "/cancel")
+                        .header("Authorization", "Bearer " + token))
+                .andReturn();
+        assertThat(cancelResult.getResponse().getStatus()).isEqualTo(422);
+    }
+
+    private void assertCreateRejected(String token, long supplierId, long productId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/purchases")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"supplierId\":" + supplierId + ",\"purchaseDate\":\"2026-11-28\""
+                                + ",\"items\":[{\"productId\":" + productId + ",\"quantity\":1,\"unitCost\":10}]}"))
+                .andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(422);
+    }
+
+    private long createPurchase(String token, long supplierId, long productId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/purchases")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"supplierId\":" + supplierId + ",\"purchaseDate\":\"2026-11-28\""
+                                + ",\"items\":[{\"productId\":" + productId + ",\"quantity\":1,\"unitCost\":10}]}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return extractId(result.getResponse().getContentAsString());
+    }
+
     long createSupplier(String token, String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/suppliers")
                         .header("Authorization", "Bearer " + token)
@@ -120,16 +192,22 @@ class PurchaseIntegrationTest {
     }
 
     long createProduct(String token, String name) throws Exception {
+        return createProduct(token, name, true, true);
+    }
+
+    long createProduct(String token, String name, boolean active, boolean trackInventory) throws Exception {
         MvcResult category = mockMvc.perform(post("/api/v1/product-categories")
                         .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Retail\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Retail " + name + "\"}"))
+                .andExpect(status().isCreated())
                 .andReturn();
         long categoryId = extractId(category.getResponse().getContentAsString());
         MvcResult product = mockMvc.perform(post("/api/v1/products")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"categoryId\":" + categoryId + ",\"name\":\"" + name
-                                + "\",\"sellingPrice\":150.0000}"))
+                                + "\",\"sellingPrice\":150.0000,\"active\":" + active
+                                + ",\"trackInventory\":" + trackInventory + "}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         return extractId(product.getResponse().getContentAsString());

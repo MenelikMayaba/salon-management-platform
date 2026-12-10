@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import za.co.salon.catalogue.dto.ProductCategoryRequest;
 import za.co.salon.catalogue.dto.ProductCategoryResponse;
+import za.co.salon.catalogue.dto.ProductCreateRequest;
 import za.co.salon.catalogue.dto.ProductRequest;
 import za.co.salon.catalogue.dto.ProductResponse;
 import za.co.salon.catalogue.entity.Product;
@@ -18,9 +19,12 @@ import za.co.salon.catalogue.repository.ProductRepository;
 import za.co.salon.catalogue.repository.TaxCodeRepository;
 import za.co.salon.inventory.entity.ProductStockBalance;
 import za.co.salon.inventory.repository.ProductStockBalanceRepository;
+import za.co.salon.inventory.service.InventoryService;
 import za.co.salon.shared.security.BusinessAuthorizationService;
 import za.co.salon.shared.security.BusinessContext;
+import za.co.salon.shared.security.SecurityUtils;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -38,6 +42,7 @@ public class ProductCatalogueService {
     private final ProductRepository productRepository;
     private final TaxCodeRepository taxCodeRepository;
     private final ProductStockBalanceRepository stockBalanceRepository;
+    private final InventoryService inventoryService;
     private final BusinessAuthorizationService authz;
     private final BusinessContext businessContext;
 
@@ -45,12 +50,14 @@ public class ProductCatalogueService {
                                    ProductRepository productRepository,
                                    TaxCodeRepository taxCodeRepository,
                                    ProductStockBalanceRepository stockBalanceRepository,
+                                   InventoryService inventoryService,
                                    BusinessAuthorizationService authz,
                                    BusinessContext businessContext) {
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
         this.taxCodeRepository = taxCodeRepository;
         this.stockBalanceRepository = stockBalanceRepository;
+        this.inventoryService = inventoryService;
         this.authz = authz;
         this.businessContext = businessContext;
     }
@@ -88,7 +95,8 @@ public class ProductCatalogueService {
     }
 
     @Transactional
-    public ProductResponse createProduct(ProductRequest request) {
+    public ProductResponse createProduct(ProductCreateRequest request) {
+        validateOpeningStockRequest(request);
         Product product = new Product();
         product.setBusinessId(businessContext.getBusinessId());
         applyProductRequest(product, request, true);
@@ -102,6 +110,10 @@ public class ProductCatalogueService {
         balance.setQuantityOnHand(java.math.BigDecimal.ZERO);
         balance.setAverageUnitCost(java.math.BigDecimal.ZERO);
         stockBalanceRepository.save(balance);
+        if (hasPositiveOpeningQuantity(request)) {
+            inventoryService.recordOpeningBalance(saved.getBusinessId(), saved.getId(),
+                    request.getOpeningQuantity(), request.getOpeningUnitCost(), SecurityUtils.currentUserId());
+        }
         return toProductResponse(saved, categoryNameOf(saved));
     }
 
@@ -126,6 +138,42 @@ public class ProductCatalogueService {
         authz.assertBusinessOwnership(product);
         applyProductRequest(product, request, false);
         return toProductResponse(productRepository.save(product), categoryNameOf(product));
+    }
+
+    private void validateOpeningStockRequest(ProductCreateRequest request) {
+        BigDecimal quantity = valueOrZero(request.getOpeningQuantity());
+        BigDecimal unitCost = valueOrZero(request.getOpeningUnitCost());
+        if (quantity.compareTo(BigDecimal.ZERO) < 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Opening quantity cannot be negative");
+        }
+        if (unitCost.compareTo(BigDecimal.ZERO) < 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Opening unit cost cannot be negative");
+        }
+        boolean hasQuantity = quantity.compareTo(BigDecimal.ZERO) > 0;
+        boolean hasUnitCost = unitCost.compareTo(BigDecimal.ZERO) > 0;
+        if (hasUnitCost && !hasQuantity) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Opening unit cost requires a positive opening quantity");
+        }
+        if (hasQuantity && !hasUnitCost) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Opening quantity requires a positive opening unit cost");
+        }
+        if (hasQuantity && !request.isTrackInventory()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Opening stock can only be captured for inventory-tracked products");
+        }
+    }
+
+    private boolean hasPositiveOpeningQuantity(ProductCreateRequest request) {
+        return request.getOpeningQuantity() != null
+                && request.getOpeningQuantity().compareTo(BigDecimal.ZERO) > 0;
+    }
+
+    private BigDecimal valueOrZero(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     private void applyProductRequest(Product product, ProductRequest request, boolean creating) {
