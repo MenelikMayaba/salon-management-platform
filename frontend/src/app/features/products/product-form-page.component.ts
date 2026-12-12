@@ -6,6 +6,7 @@ import { BusinessContextService } from '../../core/business/business-context.ser
 import { CatalogueApiService } from '../../core/catalogue/catalogue-api.service';
 import {
   ProductCategoryResponse,
+  ProductCreateRequest,
   ProductRequest,
   TaxCodeResponse,
 } from '../../core/catalogue/catalogue.models';
@@ -30,6 +31,8 @@ export class ProductFormPage {
     sellingPrice: [0, [Validators.required, Validators.min(0)]],
     reorderLevel: [0, [Validators.required, Validators.min(0)]],
     trackInventory: [true],
+    openingQuantity: [0, [Validators.required, Validators.min(0)]],
+    openingUnitCost: [0, [Validators.required, Validators.min(0)]],
     taxCodeId: [null as number | null],
     active: [true],
   });
@@ -103,6 +106,28 @@ export class ProductFormPage {
       this.errorMessage.set('Reorder level must be zero or greater.');
       return;
     }
+    const openingQuantity = Number(value.openingQuantity);
+    const openingUnitCost = Number(value.openingUnitCost);
+    const id = this.productId();
+    const creating = id === null;
+    if (creating && value.trackInventory) {
+      if (!Number.isFinite(openingQuantity) || openingQuantity < 0) {
+        this.errorMessage.set('Opening quantity must be zero or greater.');
+        return;
+      }
+      if (!Number.isFinite(openingUnitCost) || openingUnitCost < 0) {
+        this.errorMessage.set('Opening unit cost must be zero or greater.');
+        return;
+      }
+      if (openingQuantity > 0 && openingUnitCost <= 0) {
+        this.errorMessage.set('Opening unit cost must be greater than zero.');
+        return;
+      }
+      if (openingUnitCost > 0 && openingQuantity <= 0) {
+        this.errorMessage.set('Opening unit cost requires a positive opening quantity.');
+        return;
+      }
+    }
     const request: ProductRequest = {
       categoryId: value.categoryId as number,
       name: value.name.trim(),
@@ -115,9 +140,10 @@ export class ProductFormPage {
       active: value.active,
     };
     this.isSubmitting.set(true);
-    const id = this.productId();
     const operation =
-      id === null ? this.api.createProduct(request) : this.api.updateProduct(id, request);
+      id === null
+        ? this.api.createProduct(this.createRequestWithOpeningStock(request, value.trackInventory, openingQuantity, openingUnitCost))
+        : this.api.updateProduct(id, request);
     operation.subscribe({
       next: () => {
         this.isSubmitting.set(false);
@@ -130,6 +156,20 @@ export class ProductFormPage {
     });
   }
 
+  private createRequestWithOpeningStock(
+    request: ProductRequest,
+    trackInventory: boolean,
+    openingQuantity: number,
+    openingUnitCost: number,
+  ): ProductCreateRequest {
+    const includeOpeningStock = trackInventory && openingQuantity > 0;
+    return {
+      ...request,
+      openingQuantity: includeOpeningStock ? openingQuantity : 0,
+      openingUnitCost: includeOpeningStock ? openingUnitCost : 0,
+    };
+  }
+
   private clearForm(): void {
     this.form.reset({
       categoryId: null,
@@ -139,6 +179,8 @@ export class ProductFormPage {
       sellingPrice: 0,
       reorderLevel: 0,
       trackInventory: true,
+      openingQuantity: 0,
+      openingUnitCost: 0,
       taxCodeId: null,
       active: true,
     });
@@ -182,6 +224,8 @@ export class ProductFormPage {
           sellingPrice: product.sellingPrice,
           reorderLevel: product.reorderLevel,
           trackInventory: product.trackInventory,
+          openingQuantity: 0,
+          openingUnitCost: 0,
           taxCodeId: product.taxCodeId,
           active: product.active,
         });

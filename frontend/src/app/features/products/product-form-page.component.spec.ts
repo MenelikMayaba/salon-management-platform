@@ -88,6 +88,8 @@ describe('ProductFormPage', () => {
       sellingPrice: '99.99' as unknown as number,
       reorderLevel: '5' as unknown as number,
       trackInventory: true,
+      openingQuantity: '10' as unknown as number,
+      openingUnitCost: '45.50' as unknown as number,
       taxCodeId: null,
       active: true,
     });
@@ -100,6 +102,8 @@ describe('ProductFormPage', () => {
       sellingPrice: 99.99,
       reorderLevel: 5,
       trackInventory: true,
+      openingQuantity: 10,
+      openingUnitCost: 45.5,
       taxCodeId: null,
       active: true,
     });
@@ -116,6 +120,42 @@ describe('ProductFormPage', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Old');
     fixture.componentInstance.submit();
     expect(api['updateProduct']).toHaveBeenCalled();
+  });
+
+  it('requires a positive opening unit cost when opening quantity is positive', async () => {
+    await configure();
+    const fixture = TestBed.createComponent(ProductFormPage);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    fixture.componentInstance.form.setValue({
+      categoryId: 2,
+      name: 'Shampoo',
+      sku: '',
+      barcode: '',
+      sellingPrice: 99.99,
+      reorderLevel: 5,
+      trackInventory: true,
+      openingQuantity: 10,
+      openingUnitCost: 0,
+      taxCodeId: null,
+      active: true,
+    });
+    fixture.componentInstance.submit();
+    fixture.detectChanges();
+    expect(api['createProduct']).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('Opening unit cost must be greater than zero');
+  });
+
+  it('does not render or submit opening-stock fields in edit mode', async () => {
+    await configure('4');
+    const fixture = TestBed.createComponent(ProductFormPage);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Opening stock');
+    fixture.componentInstance.submit();
+    const updateBody = api['updateProduct'].mock.calls[0][1];
+    expect(updateBody.openingQuantity).toBeUndefined();
+    expect(updateBody.openingUnitCost).toBeUndefined();
   });
 
   it('clears stale edit values while a tenant-switch product reload is pending', async () => {

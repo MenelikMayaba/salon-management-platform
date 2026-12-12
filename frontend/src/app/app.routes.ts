@@ -18,7 +18,9 @@ const moduleRoutes = moduleRegistry
       moduleDefinition.id !== 'services' &&
       moduleDefinition.id !== 'employees' &&
       moduleDefinition.id !== 'products' &&
-      moduleDefinition.id !== 'suppliers',
+      moduleDefinition.id !== 'inventory' &&
+      moduleDefinition.id !== 'suppliers' &&
+      moduleDefinition.id !== 'purchases',
   )
   .map((moduleDefinition) => {
     return {
@@ -83,6 +85,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/services/service-form-page.component').then((m) => m.ServiceFormPage),
       },
       {
+        path: 'inventory',
+        loadComponent: () => import('./features/inventory/inventory-page.component').then((m) => m.InventoryPage),
+      },
+      {
         path: 'products',
         loadComponent: () => import('./features/products/products-page.component').then((m) => m.ProductsPage),
       },
@@ -109,6 +115,18 @@ export const routes: Routes = [
       {
         path: 'suppliers/:id/edit',
         loadComponent: () => import('./features/suppliers/supplier-form-page.component').then((m) => m.SupplierFormPage),
+      },
+      {
+        path: 'purchases',
+        loadComponent: () => import('./features/purchases/purchases-page.component').then((m) => m.PurchasesPage),
+      },
+      {
+        path: 'purchases/new',
+        loadComponent: () => import('./features/purchases/purchase-form-page.component').then((m) => m.PurchaseFormPage),
+      },
+      {
+        path: 'purchases/:id',
+        loadComponent: () => import('./features/purchases/purchase-detail-page.component').then((m) => m.PurchaseDetailPage),
       },
       {
         path: 'employees',

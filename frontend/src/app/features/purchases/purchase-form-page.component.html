@@ -1,0 +1,91 @@
+<section class="purchase-form-page" aria-labelledby="purchase-form-title">
+  <header class="page-heading">
+    <p class="section-label">Purchases</p>
+    <h1 id="purchase-form-title">New purchase</h1>
+    <p class="page-note">Capture a supplier invoice as a draft. Stock increases only when the purchase is received.</p>
+  </header>
+
+  @if (!canManagePurchases()) {
+    <div class="notice-panel"><h2>Purchase management is not available</h2><p>Your role cannot create supplier purchases.</p><a routerLink="/purchases">Back to purchases</a></div>
+  } @else {
+    @if (lookupWarning()) {
+      <div class="notice-panel lookup-limit" role="status">{{ lookupWarning() }}</div>
+    }
+    @if (lookupError()) {
+      <div class="warning-panel" role="alert">{{ lookupError() }}</div>
+    }
+    @if (loadingLookups()) {
+      <p class="loading-state" role="status">Loading suppliers and products…</p>
+    }
+    @if (!loadingLookups() && !lookupError()) {
+      <form [formGroup]="form" (ngSubmit)="submit()" class="purchase-form">
+        <section class="form-panel" aria-labelledby="purchase-details-title">
+          <h2 id="purchase-details-title">Supplier invoice</h2>
+          <label for="supplierId">Supplier</label
+          ><select id="supplierId" formControlName="supplierId">
+            <option [ngValue]="null">Select a supplier</option>
+            @for (supplier of suppliers(); track supplier.id) {
+              <option [ngValue]="supplier.id">{{ supplier.name }}</option>
+            }
+          </select>
+          <label for="invoiceNumber">Invoice number <span>optional</span></label
+          ><input id="invoiceNumber" formControlName="invoiceNumber" />
+          <label for="purchaseDate">Purchase date</label
+          ><input id="purchaseDate" type="date" formControlName="purchaseDate" />
+        </section>
+
+        <section class="form-panel" aria-labelledby="purchase-lines-title">
+          <h2 id="purchase-lines-title">Purchase lines</h2>
+          <div class="line-entry">
+            <label for="productId">Product</label
+            ><select id="productId" formControlName="productId">
+              <option [ngValue]="null">Select a tracked active product</option>
+              @for (product of purchasableProducts(); track product.id) {
+                <option [ngValue]="product.id">{{ product.name }}</option>
+              }
+            </select>
+            <label for="quantity">Quantity</label
+            ><input id="quantity" type="number" min="0" step="0.0001" formControlName="quantity" />
+            <label for="unitCost">Unit cost</label
+            ><input id="unitCost" type="number" min="0" step="0.0001" formControlName="unitCost" />
+            <label for="taxAmount">Tax amount</label
+            ><input id="taxAmount" type="number" min="0" step="0.0001" formControlName="taxAmount" />
+            <button type="button" class="secondary-action" (click)="addItem()">Add line</button>
+          </div>
+          @if (itemError()) {
+            <p class="field-error" role="alert">{{ itemError() }}</p>
+          }
+          @if (draftItems().length === 0) {
+            <p class="empty-lines">No purchase lines have been added.</p>
+          } @else {
+            <div class="draft-lines">
+              @for (item of draftItems(); track item.productId + '-' + $index) {
+                <article class="draft-line">
+                  <header><strong>{{ item.productName }}</strong><span>{{ item.lineTotal | currency: currencyCode() : 'symbol-narrow' }}</span></header>
+                  <p>
+                    {{ item.quantity | number: '1.0-4' }} × {{ item.unitCost | currency: currencyCode() : 'symbol-narrow' }}
+                    + {{ item.taxAmount | currency: currencyCode() : 'symbol-narrow' }} tax
+                  </p>
+                  <button type="button" (click)="removeItem($index)">Remove line</button>
+                </article>
+              }
+            </div>
+            <dl class="totals-grid">
+              <div><dt>Subtotal</dt><dd>{{ estimatedSubtotal() | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+              <div><dt>Tax</dt><dd>{{ estimatedTax() | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+              <div><dt>Total</dt><dd>{{ estimatedTotal() | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+            </dl>
+          }
+        </section>
+
+        @if (errorMessage()) {
+          <div class="warning-panel" role="alert">{{ errorMessage() }}</div>
+        }
+        <div class="form-actions">
+          <a routerLink="/purchases">Cancel</a
+          ><button type="submit" [disabled]="isSubmitting()">{{ isSubmitting() ? 'Saving…' : 'Save draft purchase' }}</button>
+        </div>
+      </form>
+    }
+  }
+</section>

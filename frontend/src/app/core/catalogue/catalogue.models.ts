@@ -86,6 +86,11 @@ export interface ProductRequest {
   active: boolean;
 }
 
+export interface ProductCreateRequest extends ProductRequest {
+  openingQuantity: number;
+  openingUnitCost: number;
+}
+
 export interface ProductCategoryResponse {
   id: number;
   name: string;

@@ -1,0 +1,30 @@
+.purchases-page { max-width: 72rem; }
+.page-heading { border-bottom: 2px solid var(--color-ink); display: flex; justify-content: space-between; gap: 1rem; padding-bottom: 1.3rem; }
+.section-label { color: var(--color-secondary); font-weight: 700; margin: 0; }
+h1 { font-size: clamp(2.4rem, 12vw, 5rem); letter-spacing: -0.065em; line-height: 0.9; margin: 0; }
+.page-note, .purchase-card header p { color: var(--color-muted); }
+.header-actions a, .notice-panel a, .purchase-card > a { align-self: center; border: 1px solid var(--color-ink); font-weight: 700; padding: 0.7rem; }
+.primary-link { background: var(--color-primary); color: var(--color-surface); }
+.notice-panel, .warning-panel, .purchase-card { background: var(--color-surface); border: 1px solid var(--color-ink); margin-top: 1rem; padding: 1rem; }
+.warning-panel { border-left: 0.45rem solid var(--color-warning); }
+.warning-panel button, .pagination button { background: var(--color-surface); border: 1px solid var(--color-ink); min-height: 2.75rem; padding: 0.6rem; }
+.loading-state { border: 1px dashed var(--color-border); margin-top: 1rem; padding: 1rem; }
+.purchase-list { display: grid; gap: 1rem; margin-top: 1rem; }
+.purchase-card { box-shadow: var(--shadow-offset); }
+.purchase-card header { display: flex; justify-content: space-between; gap: 1rem; }
+.purchase-card h2 { margin: 0; }
+.status-badge { border: 1px solid var(--color-ink); font-size: 0.8rem; font-weight: 700; height: max-content; padding: 0.25rem; }
+.status-draft { color: var(--color-muted); }
+.status-received { color: var(--color-secondary); }
+.status-paid { color: var(--color-primary); }
+.status-cancelled { color: var(--color-warning); text-decoration: line-through; }
+dl { display: grid; gap: 0.7rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+dt { color: var(--color-muted); font-size: 0.8rem; }
+dd { font-weight: 700; margin: 0; }
+.pagination { align-items: center; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; margin-top: 1rem; }
+.pagination button:disabled { opacity: 0.45; }
+@media (max-width: 700px) {
+  .page-heading { display: block; }
+  .header-actions a, .purchase-card > a { display: block; margin-top: 1rem; text-align: center; }
+  dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

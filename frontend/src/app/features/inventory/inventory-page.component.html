@@ -1,0 +1,217 @@
+<section class="inventory-page" aria-labelledby="inventory-title">
+  <header class="page-heading">
+    <div>
+      <p class="section-label">Inventory</p>
+      <h1 id="inventory-title">Inventory</h1>
+      <p class="page-note">Stock balances, movement history, and weighted-average cost visibility.</p>
+    </div>
+  </header>
+
+  @if (businessContext.selectedBusinessId() === null) {
+    <div class="notice-panel">
+      <h2>Select a business</h2>
+      <p>Choose a business before inventory can be loaded.</p>
+    </div>
+  } @else {
+    @if (error()) {
+      <div class="warning-panel" role="alert">
+        <h2>Inventory could not be loaded</h2>
+        <button type="button" (click)="retry()">Try again</button>
+      </div>
+    }
+    @if (loading()) {
+      <p class="loading-state" role="status">Loading inventory…</p>
+    }
+    @if (!loading() && !error() && balances().length === 0) {
+      <div class="notice-panel">
+        <h2>No tracked products have been recorded</h2>
+        <p>Create an inventory-tracked product before stock can appear here.</p>
+        @if (canManageInventory()) {
+          <a routerLink="/products/new">New product</a>
+        }
+      </div>
+    }
+
+    @if (balances().length > 0) {
+      <div class="inventory-layout">
+        <div class="balance-column">
+          <div class="balance-list" aria-label="Stock balances">
+            @for (balance of balances(); track balance.productId) {
+              <article class="balance-card" [class.low-stock-card]="balance.lowStock">
+                <header>
+                  <div>
+                    <h2>{{ balance.productName }}</h2>
+                    <p>{{ balance.active ? 'Active product' : 'Inactive product' }}</p>
+                  </div>
+                  @if (balance.lowStock) {
+                    <span class="low-stock-badge">Low stock</span>
+                  }
+                </header>
+                <dl>
+                  <div>
+                    <dt>On hand</dt>
+                    <dd>{{ balance.quantityOnHand | number: '1.0-4' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Average cost</dt>
+                    <dd>{{ balance.averageUnitCost | currency: currencyCode() : 'symbol-narrow' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Stock value</dt>
+                    <dd>{{ balance.stockValue | currency: currencyCode() : 'symbol-narrow' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Reorder level</dt>
+                    <dd>{{ balance.reorderLevel | number: '1.0-4' }}</dd>
+                  </div>
+                </dl>
+                <div class="card-actions">
+                  <button type="button" (click)="selectMovements(balance)">Movements</button>
+                  @if (canManageInventory() && balance.openingBalanceEligible) {
+                    <button type="button" class="opening-action" (click)="startOpening(balance)">
+                      Set opening stock
+                    </button>
+                  }
+                </div>
+              </article>
+            }
+          </div>
+
+          @if (totalPages() > 1) {
+            <nav class="pagination" aria-label="Inventory pages">
+              <button type="button" (click)="previousPage()" [disabled]="page() === 0 || loading()">
+                Previous</button
+              ><span>Page {{ page() + 1 }} of {{ totalPages() }} · {{ totalElements() }} products</span
+              ><button
+                type="button"
+                (click)="nextPage()"
+                [disabled]="page() + 1 >= totalPages() || loading()"
+              >
+                Next
+              </button>
+            </nav>
+          }
+        </div>
+
+        <aside class="detail-panel" aria-label="Inventory details">
+          @if (openingProduct(); as opening) {
+            <form [formGroup]="openingForm" (ngSubmit)="submitOpeningBalance()" class="opening-form">
+              <header>
+                <p class="section-label">Opening stock</p>
+                <h2>{{ opening.productName }}</h2>
+                <p>
+                  Recorded once as an immutable opening-balance movement. Unit cost is required
+                  because this stock becomes inventory value.
+                </p>
+              </header>
+              <label for="openingQuantity">Opening quantity</label
+              ><input
+                id="openingQuantity"
+                type="number"
+                min="0"
+                step="0.0001"
+                formControlName="quantity"
+              />
+              <label for="openingUnitCost">Opening unit cost</label
+              ><input
+                id="openingUnitCost"
+                type="number"
+                min="0"
+                step="0.0001"
+                formControlName="unitCost"
+              />
+              @if (openingError()) {
+                <div class="warning-panel inline-warning" role="alert">{{ openingError() }}</div>
+              }
+              <div class="form-actions">
+                <button type="button" (click)="cancelOpening()">Cancel</button
+                ><button type="submit" class="primary-action" [disabled]="openingSubmitting()">
+                  {{ openingSubmitting() ? 'Saving…' : 'Save opening stock' }}
+                </button>
+              </div>
+            </form>
+          } @else if (selectedBalance(); as selected) {
+            <section class="movement-panel">
+              <header>
+                <div>
+                  <p class="section-label">Movement history</p>
+                  <h2>{{ selected.productName }}</h2>
+                </div>
+                <button type="button" class="close-button" (click)="closeMovements()">Close</button>
+              </header>
+
+              @if (movementsError()) {
+                <div class="warning-panel inline-warning" role="alert">
+                  <h3>Movements could not be loaded</h3>
+                  <button type="button" (click)="retryMovements()">Try again</button>
+                </div>
+              }
+              @if (movementsLoading()) {
+                <p class="loading-state" role="status">Loading movements…</p>
+              }
+              @if (!movementsLoading() && !movementsError() && movements().length === 0) {
+                <p class="empty-detail">No inventory movements have been recorded.</p>
+              }
+              @if (movements().length > 0) {
+                <div class="movement-list">
+                  @for (movement of movements(); track movement.id) {
+                    <article class="movement-card">
+                      <header>
+                        <strong>{{ movementLabel(movement.movementType) }}</strong>
+                        <span [class.negative-quantity]="movement.quantityChange < 0">
+                          {{ movement.quantityChange > 0 ? '+' : '' }}{{ movement.quantityChange | number: '1.0-4' }}
+                        </span>
+                      </header>
+                      <dl>
+                        <div>
+                          <dt>Unit cost</dt>
+                          <dd>{{ movement.unitCost | currency: currencyCode() : 'symbol-narrow' }}</dd>
+                        </div>
+                        <div>
+                          <dt>Reference</dt>
+                          <dd>{{ referenceLabel(movement) }}</dd>
+                        </div>
+                        <div>
+                          <dt>Recorded</dt>
+                          <dd>{{ movement.createdAt | date: 'medium' }}</dd>
+                        </div>
+                      </dl>
+                      @if (movement.note) {
+                        <p class="movement-note">{{ movement.note }}</p>
+                      }
+                    </article>
+                  }
+                </div>
+                @if (movementTotalPages() > 1) {
+                  <nav class="pagination movement-pagination" aria-label="Movement pages">
+                    <button
+                      type="button"
+                      (click)="previousMovementsPage()"
+                      [disabled]="movementPage() === 0 || movementsLoading()"
+                    >
+                      Previous</button
+                    ><span>
+                      Page {{ movementPage() + 1 }} of {{ movementTotalPages() }} ·
+                      {{ movementTotalElements() }} movements</span
+                    ><button
+                      type="button"
+                      (click)="nextMovementsPage()"
+                      [disabled]="movementPage() + 1 >= movementTotalPages() || movementsLoading()"
+                    >
+                      Next
+                    </button>
+                  </nav>
+                }
+              }
+            </section>
+          } @else {
+            <div class="empty-detail-panel">
+              <h2>Select a product</h2>
+              <p>Choose Movements on a stock balance to inspect its immutable stock history.</p>
+            </div>
+          }
+        </aside>
+      </div>
+    }
+  }
+</section>

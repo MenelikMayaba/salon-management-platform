@@ -1,0 +1,32 @@
+.purchase-form-page { max-width: 64rem; }
+.page-heading { border-bottom: 2px solid var(--color-ink); padding-bottom: 1.3rem; }
+.section-label { color: var(--color-secondary); font-weight: 700; margin: 0; }
+h1 { font-size: clamp(2.4rem, 12vw, 5rem); letter-spacing: -0.065em; line-height: 0.9; margin: 0; }
+h2 { margin-top: 0; }
+.page-note, .empty-lines, .draft-line p { color: var(--color-muted); }
+.notice-panel, .warning-panel, .form-panel { background: var(--color-surface); border: 1px solid var(--color-ink); margin-top: 1rem; padding: 1rem; }
+.form-panel { box-shadow: var(--shadow-offset); }
+.warning-panel { border-left: 0.45rem solid var(--color-warning); }
+.loading-state { border: 1px dashed var(--color-border); margin-top: 1rem; padding: 1rem; }
+label { display: block; font-weight: 700; margin-top: 0.9rem; }
+label span { color: var(--color-muted); font-size: 0.8rem; font-weight: 400; }
+input, select { background: #fff; border: 1px solid var(--color-ink); box-sizing: border-box; font: inherit; margin-top: 0.3rem; min-height: 2.9rem; padding: 0.65rem; width: 100%; }
+.line-entry { border: 1px solid var(--color-border); padding: 0.8rem; }
+button { cursor: pointer; }
+.secondary-action, .draft-line button { background: var(--color-surface); border: 1px solid var(--color-ink); margin-top: 0.8rem; min-height: 2.75rem; padding: 0.6rem; }
+.field-error { color: #8a2f1d; font-weight: 700; }
+.draft-lines { display: grid; gap: 0.8rem; margin-top: 1rem; }
+.draft-line { border: 1px solid var(--color-border); padding: 0.8rem; }
+.draft-line header { display: flex; justify-content: space-between; gap: 1rem; }
+.totals-grid { border-top: 2px solid var(--color-ink); display: grid; gap: 0.7rem; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 0; padding-top: 1rem; }
+dt { color: var(--color-muted); font-size: 0.8rem; }
+dd { font-size: 1.1rem; font-weight: 800; margin: 0; }
+.form-actions { display: flex; gap: 1rem; justify-content: flex-end; margin-top: 1rem; }
+.form-actions a, .form-actions button { border: 1px solid var(--color-ink); font-weight: 700; min-height: 2.9rem; padding: 0.7rem; }
+.form-actions button { background: var(--color-primary); color: var(--color-surface); }
+.form-actions button:disabled { cursor: not-allowed; opacity: 0.45; }
+@media (max-width: 620px) {
+  .totals-grid { grid-template-columns: 1fr; }
+  .form-actions { display: grid; }
+  .form-actions a { text-align: center; }
+}

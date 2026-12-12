@@ -12,6 +12,7 @@ import {
   EmployeeResponse,
   ProductCategoryRequest,
   ProductCategoryResponse,
+  ProductCreateRequest,
   ProductRequest,
   ProductResponse,
   ServiceCategoryRequest,
@@ -107,7 +108,7 @@ export class CatalogueApiService {
     return this.http.get<ProductResponse>(`${this.apiBaseUrl}/products/${id}`);
   }
 
-  createProduct(request: ProductRequest): Observable<ProductResponse> {
+  createProduct(request: ProductCreateRequest): Observable<ProductResponse> {
     return this.http.post<ProductResponse>(`${this.apiBaseUrl}/products`, request);
   }
 

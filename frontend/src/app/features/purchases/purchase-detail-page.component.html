@@ -1,0 +1,95 @@
+<section class="purchase-detail-page" aria-labelledby="purchase-detail-title">
+  <header class="page-heading">
+    <div>
+      <p class="section-label">Purchases</p>
+      <h1 id="purchase-detail-title">Purchase detail</h1>
+      <p class="page-note">Supplier invoice lines, totals, and stock-receipt state.</p>
+    </div>
+    <a routerLink="/purchases" class="back-link">Back to purchases</a>
+  </header>
+
+  @if (!canManagePurchases()) {
+    <div class="notice-panel"><h2>Purchase management is not available</h2><p>Your role cannot view supplier purchases.</p></div>
+  } @else {
+    @if (loading()) {
+      <p class="loading-state" role="status">Loading purchase…</p>
+    }
+    @if (errorMessage()) {
+      <div class="warning-panel" role="alert"><h2>Purchase could not be loaded</h2><p>{{ errorMessage() }}</p><button type="button" (click)="retry()">Try again</button></div>
+    }
+    @if (!loading() && !errorMessage() && purchase(); as current) {
+      <article class="purchase-summary">
+        <header>
+          <div>
+            <h2>{{ current.supplierName }}</h2>
+            <p>{{ current.invoiceNumber || 'No invoice number' }} · {{ current.purchaseDate | date: 'mediumDate' }}</p>
+          </div>
+          <span class="status-badge" [class]="statusClass(current.status)">{{ current.status }}</span>
+        </header>
+        <dl>
+          <div><dt>Subtotal</dt><dd>{{ current.subtotal | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+          <div><dt>Tax</dt><dd>{{ current.taxAmount | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+          <div><dt>Total</dt><dd>{{ current.totalAmount | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+          <div><dt>Paid</dt><dd>{{ current.amountPaid | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+          <div><dt>Outstanding</dt><dd>{{ outstandingAmount() | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+        </dl>
+      </article>
+
+      <section class="lines-panel" aria-labelledby="purchase-lines-title">
+        <h2 id="purchase-lines-title">Purchase lines</h2>
+        @for (item of current.items; track item.id) {
+          <article class="purchase-line">
+            <header><strong>{{ item.productName }}</strong><span>{{ item.lineTotal | currency: currencyCode() : 'symbol-narrow' }}</span></header>
+            <dl>
+              <div><dt>Quantity</dt><dd>{{ item.quantity | number: '1.0-4' }}</dd></div>
+              <div><dt>Unit cost</dt><dd>{{ item.unitCost | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+              <div><dt>Tax</dt><dd>{{ item.taxAmount | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+            </dl>
+          </article>
+        }
+      </section>
+
+      @if (current.status === 'DRAFT') {
+        <section class="action-panel" aria-labelledby="purchase-actions-title">
+          <h2 id="purchase-actions-title">Draft actions</h2>
+          <p>Receiving increases inventory and weighted-average cost. Cancelling leaves the draft without stock or ledger effects.</p>
+          @if (!confirmingReceive() && !confirmingCancel()) {
+            <div class="action-row">
+              <button type="button" class="primary-action" (click)="beginReceiveConfirmation()">Receive purchase</button>
+              <button type="button" class="danger-action" (click)="beginCancelConfirmation()">Cancel draft</button>
+            </div>
+          }
+          @if (confirmingReceive()) {
+            <div class="confirmation-panel">
+              <h3>Receive this purchase?</h3>
+              <p>Stock will increase immediately and the purchase cannot be cancelled afterward.</p>
+              <button type="button" class="primary-action" [disabled]="actionSubmitting() !== null" (click)="receive()">
+                {{ actionSubmitting() === 'receive' ? 'Receiving…' : 'Confirm receipt' }}
+              </button>
+              <button type="button" [disabled]="actionSubmitting() !== null" (click)="clearConfirmation()">Back</button>
+            </div>
+          }
+          @if (confirmingCancel()) {
+            <div class="confirmation-panel">
+              <h3>Cancel this draft?</h3>
+              <p>No stock or ledger entries will be written. This cannot be undone.</p>
+              <button type="button" class="danger-action" [disabled]="actionSubmitting() !== null" (click)="cancel()">
+                {{ actionSubmitting() === 'cancel' ? 'Cancelling…' : 'Confirm cancellation' }}
+              </button>
+              <button type="button" [disabled]="actionSubmitting() !== null" (click)="clearConfirmation()">Back</button>
+            </div>
+          }
+          @if (actionError()) {
+            <div class="warning-panel inline-warning" role="alert">{{ actionError() }}</div>
+          }
+        </section>
+      }
+      @if (current.status === 'RECEIVED') {
+        <div class="notice-panel payment-limitation">
+          <h2>Supplier payment not available yet</h2>
+          <p>Payment recording is intentionally unavailable until retry-safe payment idempotency is implemented.</p>
+        </div>
+      }
+    }
+  }
+</section>

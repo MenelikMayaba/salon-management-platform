@@ -148,9 +148,10 @@ describe('CatalogueApiService', () => {
       taxCodeId: null,
       active: true,
     };
+    const createProductBody = { ...productBody, openingQuantity: 10, openingUnitCost: 45.5 };
     const categoryBody = { name: 'Retail', active: true };
     service.getProduct(4).subscribe();
-    service.createProduct(productBody).subscribe();
+    service.createProduct(createProductBody).subscribe();
     service.updateProduct(4, productBody).subscribe();
     service.getProductCategory(2).subscribe();
     service.createProductCategory(categoryBody).subscribe();
@@ -164,7 +165,7 @@ describe('CatalogueApiService', () => {
     const createProduct = httpTestingController.expectOne(
       (candidate) => candidate.url === '/api/v1/products' && candidate.method === 'POST',
     );
-    expect(createProduct.request.body).toEqual(productBody);
+    expect(createProduct.request.body).toEqual(createProductBody);
     createProduct.flush({});
     const updateProduct = httpTestingController.expectOne(
       (candidate) => candidate.url === '/api/v1/products/4' && candidate.method === 'PUT',

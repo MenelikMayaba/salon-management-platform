@@ -1,0 +1,60 @@
+<section class="purchases-page" aria-labelledby="purchases-title">
+  <header class="page-heading">
+    <div>
+      <p class="section-label">Purchases</p>
+      <h1 id="purchases-title">Purchases</h1>
+      <p class="page-note">Supplier invoices, stock receipt, and purchase status.</p>
+    </div>
+    @if (canManagePurchases()) {
+      <div class="header-actions"><a routerLink="/purchases/new" class="primary-link">New purchase</a></div>
+    }
+  </header>
+
+  @if (businessContext.selectedBusinessId() === null) {
+    <div class="notice-panel"><h2>Select a business</h2><p>Choose a business before purchases can be loaded.</p></div>
+  } @else if (!canManagePurchases()) {
+    <div class="notice-panel">
+      <h2>Purchase management is not available</h2>
+      <p>Your role cannot view or manage supplier purchases.</p>
+    </div>
+  } @else {
+    @if (error()) {
+      <div class="warning-panel" role="alert"><h2>Purchases could not be loaded</h2><button type="button" (click)="retry()">Try again</button></div>
+    }
+    @if (loading()) {
+      <p class="loading-state" role="status">Loading purchases…</p>
+    }
+    @if (!loading() && !error() && purchases().length === 0) {
+      <div class="notice-panel"><h2>No purchases recorded</h2><p>Create a supplier purchase before receiving stock.</p><a routerLink="/purchases/new">New purchase</a></div>
+    }
+    @if (purchases().length > 0) {
+      <div class="purchase-list">
+        @for (purchase of purchases(); track purchase.id) {
+          <article class="purchase-card">
+            <header>
+              <div>
+                <h2>{{ purchase.supplierName }}</h2>
+                <p>{{ purchase.invoiceNumber || 'No invoice number' }} · {{ purchase.purchaseDate | date: 'mediumDate' }}</p>
+              </div>
+              <span class="status-badge" [class]="statusClass(purchase.status)">{{ purchase.status }}</span>
+            </header>
+            <dl>
+              <div><dt>Total</dt><dd>{{ purchase.totalAmount | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+              <div><dt>Paid</dt><dd>{{ purchase.amountPaid | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+              <div><dt>Outstanding</dt><dd>{{ outstandingAmount(purchase) | currency: currencyCode() : 'symbol-narrow' }}</dd></div>
+              <div><dt>Lines</dt><dd>{{ purchase.items.length }}</dd></div>
+            </dl>
+            <a [routerLink]="['/purchases', purchase.id]">Open purchase</a>
+          </article>
+        }
+      </div>
+      @if (totalPages() > 1) {
+        <nav class="pagination" aria-label="Purchase pages">
+          <button type="button" (click)="previousPage()" [disabled]="page() === 0 || loading()">Previous</button
+          ><span>Page {{ page() + 1 }} of {{ totalPages() }} · {{ totalElements() }} purchases</span
+          ><button type="button" (click)="nextPage()" [disabled]="page() + 1 >= totalPages() || loading()">Next</button>
+        </nav>
+      }
+    }
+  }
+</section>

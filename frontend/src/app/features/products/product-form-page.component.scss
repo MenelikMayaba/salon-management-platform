@@ -50,6 +50,17 @@ select {
   align-items: center;
   display: flex;
 }
+.opening-stock-panel {
+  border: 1px solid var(--color-border);
+  margin-top: 1rem;
+  padding: 1rem;
+}
+.opening-stock-panel h2 {
+  margin: 0.2rem 0 0;
+}
+.opening-stock-note {
+  color: var(--color-muted);
+}
 .active-toggle input {
   min-height: 0;
   width: auto;
