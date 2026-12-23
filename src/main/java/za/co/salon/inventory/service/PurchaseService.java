@@ -1,5 +1,6 @@
 package za.co.salon.inventory.service;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -15,11 +16,14 @@ import za.co.salon.inventory.dto.PurchaseItemResponse;
 import za.co.salon.inventory.dto.PurchaseRequest;
 import za.co.salon.inventory.dto.PurchaseItemRequest;
 import za.co.salon.inventory.dto.PayPurchaseRequest;
+import za.co.salon.inventory.dto.PurchasePaymentResponse;
 import za.co.salon.inventory.dto.PurchaseResponse;
 import za.co.salon.inventory.entity.Purchase;
 import za.co.salon.inventory.entity.PurchaseItem;
+import za.co.salon.inventory.entity.PurchasePayment;
 import za.co.salon.inventory.entity.Supplier;
 import za.co.salon.inventory.repository.PurchaseItemRepository;
+import za.co.salon.inventory.repository.PurchasePaymentRepository;
 import za.co.salon.inventory.repository.PurchaseRepository;
 import za.co.salon.inventory.repository.SupplierRepository;
 import za.co.salon.shared.security.BusinessAuthorizationService;
@@ -35,6 +39,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Purchases: draft creation, receipt (stock in + AP/Inventory posting) and
@@ -47,6 +52,7 @@ public class PurchaseService {
 
     private final PurchaseRepository purchaseRepository;
     private final PurchaseItemRepository purchaseItemRepository;
+    private final PurchasePaymentRepository purchasePaymentRepository;
     private final SupplierRepository supplierRepository;
     private final ProductRepository productRepository;
     private final InventoryService inventoryService;
@@ -57,6 +63,7 @@ public class PurchaseService {
 
     public PurchaseService(PurchaseRepository purchaseRepository,
                            PurchaseItemRepository purchaseItemRepository,
+                           PurchasePaymentRepository purchasePaymentRepository,
                            SupplierRepository supplierRepository,
                            ProductRepository productRepository,
                            InventoryService inventoryService,
@@ -66,6 +73,7 @@ public class PurchaseService {
                            BusinessContext businessContext) {
         this.purchaseRepository = purchaseRepository;
         this.purchaseItemRepository = purchaseItemRepository;
+        this.purchasePaymentRepository = purchasePaymentRepository;
         this.supplierRepository = supplierRepository;
         this.productRepository = productRepository;
         this.inventoryService = inventoryService;
@@ -130,7 +138,7 @@ public class PurchaseService {
         purchase.setTaxAmount(taxTotal);
         purchase.setTotalAmount(subtotal.add(taxTotal));
         purchaseRepository.save(purchase);
-        return toResponse(purchase, items, null, null);
+        return toDetailResponse(purchase, items);
     }
 
     @Transactional(readOnly = true)
@@ -146,9 +154,13 @@ public class PurchaseService {
             supplierIds.add(purchase.getSupplierId());
         }
         Map<Long, List<PurchaseItem>> itemsByPurchase = new HashMap<>();
+        Map<Long, List<PurchasePayment>> paymentsByPurchase = new HashMap<>();
         if (!purchaseIds.isEmpty()) {
             for (PurchaseItem item : purchaseItemRepository.findAllByPurchaseIdIn(purchaseIds)) {
                 itemsByPurchase.computeIfAbsent(item.getPurchaseId(), key -> new ArrayList<>()).add(item);
+            }
+            for (PurchasePayment payment : purchasePaymentRepository.findAllByPurchaseIdIn(purchaseIds)) {
+                paymentsByPurchase.computeIfAbsent(payment.getPurchaseId(), key -> new ArrayList<>()).add(payment);
             }
         }
         Map<Long, String> supplierNames = new HashMap<>();
@@ -168,7 +180,10 @@ public class PurchaseService {
 
         return page.map(purchase -> {
             List<PurchaseItem> items = itemsByPurchase.getOrDefault(purchase.getId(), new ArrayList<>());
-            return toResponse(purchase, items, supplierNames.get(purchase.getSupplierId()), productNames);
+            PurchaseResponse response = toResponse(purchase, items, supplierNames.get(purchase.getSupplierId()), productNames);
+            List<PurchasePayment> payments = paymentsByPurchase.getOrDefault(purchase.getId(), new ArrayList<>());
+            response.setPayments(toPaymentResponses(payments));
+            return response;
         });
     }
 
@@ -212,7 +227,7 @@ public class PurchaseService {
 
         purchase.setStatus(Purchase.Status.RECEIVED);
         purchaseRepository.save(purchase);
-        return toResponse(purchase, items, null, null);
+        return toDetailResponse(purchase, items);
     }
 
     /**
@@ -228,33 +243,66 @@ public class PurchaseService {
         }
         purchase.setStatus(Purchase.Status.CANCELLED);
         purchaseRepository.save(purchase);
-        return toResponse(purchase, purchaseItemRepository.findAllByPurchaseId(purchaseId), null, null);
+        return toDetailResponse(purchase, purchaseItemRepository.findAllByPurchaseId(purchaseId));
     }
 
     /**
      * Payment against the supplier balance: DR 2000 Accounts Payable /
-     * CR 1000 cash or 1010 bank. Overpayment beyond the outstanding balance
-     * is rejected; reaching zero flips the purchase to PAID.
+     * CR 1000 cash or 1010 bank. The payment row is the financial event id;
+     * using it as the journal source allows multiple partial payments while
+     * still making each individual payment post exactly once.
      */
     @Transactional
-    public PurchaseResponse pay(Long purchaseId, PayPurchaseRequest request) {
+    public PurchasePaymentResponse pay(Long purchaseId, PayPurchaseRequest request) {
         Purchase purchase = loadOwnedForUpdate(purchaseId);
+        Long businessId = purchase.getBusinessId();
+        PurchasePayment.Method paymentMethod = parsePaymentMethod(request.getPaymentMethod());
+        BigDecimal amount = request.getAmount().setScale(4, RoundingMode.HALF_UP);
+        String referenceNumber = normalizeOptionalText(request.getReferenceNumber());
+        String idempotencyKey = request.getIdempotencyKey().trim();
+
+        Optional<PurchasePayment> existing =
+                purchasePaymentRepository.findByBusinessIdAndIdempotencyKey(businessId, idempotencyKey);
+        if (existing.isPresent()) {
+            validatePaymentReplay(existing.get(), purchaseId, paymentMethod, amount, referenceNumber);
+            return toPaymentResponse(existing.get());
+        }
+
         if (purchase.getStatus() != Purchase.Status.RECEIVED && purchase.getStatus() != Purchase.Status.PAID) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Only a received purchase can be paid; this purchase is " + purchase.getStatus());
         }
-        BigDecimal amount = request.getAmount().setScale(4, RoundingMode.HALF_UP);
         BigDecimal outstanding = purchase.getTotalAmount().subtract(purchase.getAmountPaid());
         if (amount.compareTo(outstanding) > 0) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Payment exceeds the outstanding balance " + outstanding);
         }
 
-        String creditAccount = "CASH".equalsIgnoreCase(request.getPaymentMethod()) ? "1000" : "1010";
+        PurchasePayment payment = new PurchasePayment();
+        payment.setBusinessId(businessId);
+        payment.setPurchaseId(purchaseId);
+        payment.setPaymentMethod(paymentMethod);
+        payment.setAmount(amount);
+        payment.setReferenceNumber(referenceNumber);
+        payment.setIdempotencyKey(idempotencyKey);
+        payment.setReceivedAt(Instant.now());
+
+        PurchasePayment savedPayment;
+        try {
+            savedPayment = purchasePaymentRepository.saveAndFlush(payment);
+        } catch (DataIntegrityViolationException duplicateKey) {
+            PurchasePayment winner = purchasePaymentRepository
+                    .findByBusinessIdAndIdempotencyKey(businessId, idempotencyKey)
+                    .orElseThrow(() -> duplicateKey);
+            validatePaymentReplay(winner, purchaseId, paymentMethod, amount, referenceNumber);
+            return toPaymentResponse(winner);
+        }
+
+        String creditAccount = paymentMethod == PurchasePayment.Method.CASH ? "1000" : "1010";
         List<LineSpec> lines = new ArrayList<>();
         lines.add(new LineSpec("2000", amount, BigDecimal.ZERO, "Supplier payable settled"));
         lines.add(new LineSpec(creditAccount, BigDecimal.ZERO, amount, "Payment to supplier"));
-        postingService.post(purchase.getBusinessId(), "PURCHASE_PAYMENT", purchaseId, Instant.now(),
+        postingService.post(businessId, "PURCHASE_PAYMENT", savedPayment.getId(), savedPayment.getReceivedAt(),
                 "Purchase " + purchaseId + " payment", lines, SecurityUtils.currentUserId());
 
         purchase.setAmountPaid(purchase.getAmountPaid().add(amount));
@@ -262,13 +310,81 @@ public class PurchaseService {
             purchase.setStatus(Purchase.Status.PAID);
         }
         purchaseRepository.save(purchase);
-        return toResponse(purchase, purchaseItemRepository.findAllByPurchaseId(purchaseId), null, null);
+        return toPaymentResponse(savedPayment);
     }
 
     @Transactional(readOnly = true)
     public PurchaseResponse getById(Long id) {
         Purchase purchase = loadOwned(id);
-        return toResponse(purchase, purchaseItemRepository.findAllByPurchaseId(purchase.getId()), null, null);
+        return toDetailResponse(purchase, purchaseItemRepository.findAllByPurchaseId(purchase.getId()));
+    }
+
+    private PurchasePayment.Method parsePaymentMethod(String value) {
+        try {
+            return PurchasePayment.Method.valueOf(value.trim().toUpperCase());
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Unknown payment method: " + value + " (valid: CASH, BANK, EFT, CARD, OTHER)");
+        }
+    }
+
+    private void validatePaymentReplay(PurchasePayment payment, Long purchaseId,
+                                       PurchasePayment.Method paymentMethod, BigDecimal amount,
+                                       String referenceNumber) {
+        boolean samePurchase = payment.getPurchaseId().equals(purchaseId);
+        boolean sameMethod = payment.getPaymentMethod() == paymentMethod;
+        boolean sameAmount = payment.getAmount().compareTo(amount) == 0;
+        boolean sameReference = sameText(payment.getReferenceNumber(), referenceNumber);
+        if (!samePurchase || !sameMethod || !sameAmount || !sameReference) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Idempotency key has already been used for a different purchase payment");
+        }
+    }
+
+    private boolean sameText(String first, String second) {
+        if (first == null) {
+            return second == null;
+        }
+        return first.equals(second);
+    }
+
+    private String normalizeOptionalText(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed;
+    }
+
+    private PurchasePaymentResponse toPaymentResponse(PurchasePayment payment) {
+        PurchasePaymentResponse response = new PurchasePaymentResponse();
+        response.setId(payment.getId());
+        response.setPurchaseId(payment.getPurchaseId());
+        response.setPaymentMethod(payment.getPaymentMethod().name());
+        response.setAmount(payment.getAmount());
+        response.setReferenceNumber(payment.getReferenceNumber());
+        response.setIdempotencyKey(payment.getIdempotencyKey());
+        response.setReceivedAt(payment.getReceivedAt());
+        return response;
+    }
+
+    private List<PurchasePaymentResponse> toPaymentResponses(List<PurchasePayment> payments) {
+        List<PurchasePaymentResponse> responses = new ArrayList<>();
+        for (PurchasePayment payment : payments) {
+            responses.add(toPaymentResponse(payment));
+        }
+        return responses;
+    }
+
+    private PurchaseResponse toDetailResponse(Purchase purchase, List<PurchaseItem> items) {
+        PurchaseResponse response = toResponse(purchase, items, null, null);
+        List<PurchasePayment> payments =
+                purchasePaymentRepository.findAllByPurchaseIdOrderByReceivedAtAsc(purchase.getId());
+        response.setPayments(toPaymentResponses(payments));
+        return response;
     }
 
     private Purchase loadOwned(Long id) {

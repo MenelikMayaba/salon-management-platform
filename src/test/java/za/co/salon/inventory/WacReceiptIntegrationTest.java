@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -119,14 +120,19 @@ class WacReceiptIntegrationTest {
         MvcResult paid = mockMvc.perform(post("/api/v1/purchases/" + purchaseId + "/pay")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amount\":500.0000,\"paymentMethod\":\"EFT\"}"))
+                        .content("{\"amount\":500.0000,\"paymentMethod\":\"EFT\",\"idempotencyKey\":\"wac-pay-1\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertThat(paid.getResponse().getContentAsString()).contains("\"status\":\"PAID\"");
-        assertThat(paid.getResponse().getContentAsString()).contains("\"amountPaid\":500.0000");
+        long paymentId = extractId(paid.getResponse().getContentAsString());
+        MvcResult detail = mockMvc.perform(get("/api/v1/purchases/" + purchaseId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(detail.getResponse().getContentAsString()).contains("\"status\":\"PAID\"");
+        assertThat(detail.getResponse().getContentAsString()).contains("\"amountPaid\":500.0000");
 
         JournalEntry payment = entryRepository
-                .findByBusinessIdAndSourceTypeAndSourceId(businessId, "PURCHASE_PAYMENT", purchaseId)
+                .findByBusinessIdAndSourceTypeAndSourceId(businessId, "PURCHASE_PAYMENT", paymentId)
                 .orElseThrow(() -> new AssertionError("missing payment entry"));
         assertLines(payment, new String[][]{{"2000", "500.0000", "0"}, {"1010", "0", "500.0000"}});
     }
@@ -144,7 +150,7 @@ class WacReceiptIntegrationTest {
         MvcResult earlyPay = mockMvc.perform(post("/api/v1/purchases/" + purchaseId + "/pay")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amount\":100.0000,\"paymentMethod\":\"EFT\"}"))
+                        .content("{\"amount\":100.0000,\"paymentMethod\":\"EFT\",\"idempotencyKey\":\"draft-pay-1\"}"))
                 .andReturn();
         assertThat(earlyPay.getResponse().getStatus()).isIn(409, 422);
 
@@ -156,7 +162,7 @@ class WacReceiptIntegrationTest {
         MvcResult overpay = mockMvc.perform(post("/api/v1/purchases/" + purchaseId + "/pay")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amount\":150.0000,\"paymentMethod\":\"EFT\"}"))
+                        .content("{\"amount\":150.0000,\"paymentMethod\":\"EFT\",\"idempotencyKey\":\"overpay-1\"}"))
                 .andReturn();
         assertThat(overpay.getResponse().getStatus()).isIn(409, 422);
     }

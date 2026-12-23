@@ -22,4 +22,5 @@ public class PurchaseResponse {
     private BigDecimal amountPaid;
     private LocalDate purchaseDate;
     private List<PurchaseItemResponse> items;
+    private List<PurchasePaymentResponse> payments;
 }

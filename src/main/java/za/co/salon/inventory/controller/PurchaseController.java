@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import za.co.salon.inventory.dto.PayPurchaseRequest;
+import za.co.salon.inventory.dto.PurchasePaymentResponse;
 import za.co.salon.inventory.dto.PurchaseRequest;
 import za.co.salon.inventory.dto.PurchaseResponse;
 import za.co.salon.inventory.service.PurchaseService;
@@ -63,7 +64,7 @@ public class PurchaseController {
 
     @PostMapping("/{id}/pay")
     @PreAuthorize("@authz.hasRole('OWNER','MANAGER')")
-    public PurchaseResponse pay(@PathVariable Long id, @Valid @RequestBody PayPurchaseRequest request) {
+    public PurchasePaymentResponse pay(@PathVariable Long id, @Valid @RequestBody PayPurchaseRequest request) {
         return purchaseService.pay(id, request);
     }
 }

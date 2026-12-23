@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import za.co.salon.inventory.repository.PurchasePaymentRepository;
 import za.co.salon.support.TestApiHelper;
 
 import java.util.concurrent.CountDownLatch;
@@ -25,6 +26,9 @@ class ConcurrentPurchaseStateIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private PurchasePaymentRepository paymentRepository;
 
     @Test
     void concurrentReceiveOfSamePurchaseAllowsOnlyOneSuccess() throws Exception {
@@ -53,13 +57,36 @@ class ConcurrentPurchaseStateIntegrationTest {
         mockMvc.perform(post("/api/v1/purchases/" + purchaseId + "/receive")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
-        String payment = "{\"amount\":60,\"paymentMethod\":\"BANK\"}";
+        String firstPayment = "{\"amount\":60,\"paymentMethod\":\"BANK\",\"idempotencyKey\":\"race-pay-1\"}";
+        String secondPayment = "{\"amount\":60,\"paymentMethod\":\"BANK\",\"idempotencyKey\":\"race-pay-2\"}";
+
+        RaceResult result = runConcurrently(
+                () -> postStatus(token, "/api/v1/purchases/" + purchaseId + "/pay", firstPayment),
+                () -> postStatus(token, "/api/v1/purchases/" + purchaseId + "/pay", secondPayment));
+        assertThat(result.successes()).as("only one 60 payment fits the 100 total").isEqualTo(1);
+        assertThat(result.rejections()).as("the losing payment must be rejected").isEqualTo(1);
+    }
+
+    @Test
+    void concurrentSameKeyPaymentsProduceOnlyOnePaymentRow() throws Exception {
+        TestApiHelper api = new TestApiHelper(mockMvc);
+        String token = api.registerUser(TestApiHelper.uniqueEmail("purchase.pay.samekey"));
+        api.createBusiness(token, "Same Key Race Salon");
+        long supplierId = createSupplier(token);
+        long productId = createProduct(token, true, true);
+        long purchaseId = createPurchase(token, supplierId, productId);
+        mockMvc.perform(post("/api/v1/purchases/" + purchaseId + "/receive")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        String payment = "{\"amount\":60,\"paymentMethod\":\"BANK\",\"idempotencyKey\":\"same-race-key\"}";
 
         RaceResult result = runConcurrently(
                 () -> postStatus(token, "/api/v1/purchases/" + purchaseId + "/pay", payment),
                 () -> postStatus(token, "/api/v1/purchases/" + purchaseId + "/pay", payment));
-        assertThat(result.successes()).as("only one 60 payment fits the 100 total").isEqualTo(1);
-        assertThat(result.rejections()).as("the losing payment must be rejected").isEqualTo(1);
+        assertThat(result.successes()).as("both exact retries may report the original successful payment").isEqualTo(2);
+        assertThat(paymentRepository.findAllByPurchaseIdOrderByReceivedAtAsc(purchaseId))
+                .as("the retried key must create exactly one payment row")
+                .hasSize(1);
     }
 
     private RaceResult runConcurrently(ThrowingCall first, ThrowingCall second) throws Exception {
